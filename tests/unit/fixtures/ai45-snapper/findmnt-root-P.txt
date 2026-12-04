@@ -1,0 +1,1 @@
+SOURCE="/dev/vda2" UUID="30e7e149-cea8-4c50-af97-71b88f62c801" FSTYPE="btrfs" FSROOT="/@"

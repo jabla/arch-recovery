@@ -1,0 +1,12 @@
+#!/bin/bash
+# Writes a fake UKI to the -U path, fails when $FAKE/mkinitcpio-fails exists
+echo "mkinitcpio $*" >> "$CALLS"
+[[ ! -f $FAKE/mkinitcpio-fails ]] || exit 1
+while (( $# )); do
+    case $1 in
+        -k) kver=$2; shift ;;
+        -U) out=$2; shift ;;
+    esac
+    shift
+done
+echo "image with kernel $kver" > "$out"

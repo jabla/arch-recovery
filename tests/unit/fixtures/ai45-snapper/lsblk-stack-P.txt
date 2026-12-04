@@ -1,0 +1,2 @@
+NAME="vda2" TYPE="part" FSTYPE="btrfs" UUID="30e7e149-cea8-4c50-af97-71b88f62c801"
+NAME="vda" TYPE="disk" FSTYPE="" UUID=""

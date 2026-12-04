@@ -1,0 +1,43 @@
+#!/bin/bash
+# efibootmgr on the NVRAM listing in $FAKE/nvram (efibootmgr -v, an entry's
+# dp and data lines follow its Boot line). New entries get Boot1000, Boot1001,
+# ... Their device path starts with the nodes in $FAKE/device-path, if any,
+# as firmware that stores the full path has it.
+echo "efibootmgr $*" >> "$CALLS"
+nvram=$FAKE/nvram
+[[ -f $nvram ]] || { echo "EFI variables are not supported on this system." >&2; exit 2; }
+(( $# )) || { grep -v '^ ' "$nvram"; exit 0; }
+[[ $* == -v ]] && { cat "$nvram"; exit 0; }
+while (( $# )); do
+    case $1 in
+        -q) ;;
+        --create-only) create=1 ;;
+        --disk) disk=$2; shift ;;
+        --part) part=$2; shift ;;
+        --loader) loader=$2; shift ;;
+        --label) label=$2; shift ;;
+        --bootorder) order=$2; shift ;;
+        --bootnum) num=$2; shift ;;
+        --delete-bootnum) delete=1 ;;
+        *) exit 1 ;;
+    esac
+    shift
+done
+if [[ -n ${create-} ]]; then
+    partuuid=$(awk -v d="$disk" -v p="$part" '$1 == d && $2 == p { print $3 }' "$FAKE/partitions")
+    [[ -n $partuuid ]] || exit 1
+    n=1000
+    while grep -q "^Boot$n" "$nvram"; do (( n++ )); done
+    printf 'Boot%s* %s\t%sHD(%s,GPT,%s,0x800,0x200000)/%s\n' "$n" "$label" \
+        "$(cat "$FAKE/device-path" 2>/dev/null)" "$part" "$partuuid" "$loader" >> "$nvram"
+elif [[ -n ${order-} ]]; then
+    # efibootmgr 18 takes only numbers with a Boot#### variable
+    for n in ${order//,/ }; do
+        grep -q "^Boot$n" "$nvram" || { echo "entry $n does not exist" >&2; exit 8; }
+    done
+    sed -i "s/^BootOrder: .*/BootOrder: $order/" "$nvram"
+elif [[ -n ${delete-} ]]; then
+    grep -q "^Boot$num" "$nvram" || exit 1
+    sed -i -e "/^Boot$num/,/^[^ ]/{/^Boot$num/d;/^ /d}" \
+        -e "/^BootOrder:/{s/,$num//;s/$num,//;s/ $num\$/ /}" "$nvram"
+fi

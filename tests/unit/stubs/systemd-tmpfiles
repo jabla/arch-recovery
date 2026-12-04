@@ -1,0 +1,3 @@
+#!/bin/bash
+echo "systemd-tmpfiles $*" >> "$CALLS"
+mkdir -p "$STATE_DIR"

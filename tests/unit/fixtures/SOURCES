@@ -1,0 +1,63 @@
+Real outputs, unedited. When a tool changes its output, record the file again
+with the command given here.
+
+ai45-*: VMs installed by archinstall 4.5 with its defaults and Snapper.
+ai45-snappac-used adds snap-pac and some updates. ai45-luks encrypts the root.
+ai45-plasma has the KDE Plasma profile.
+
+ai45-snapper/ and ai45-luks/
+  efibootmgr-v.txt         efibootmgr -v
+  etc-vconsole.conf.txt    /etc/vconsole.conf
+  findmnt-root-P.txt       findmnt -nvP -o SOURCE,UUID,FSTYPE,FSROOT /
+  lsblk-stack-P.txt        lsblk -nsP -o NAME,TYPE,FSTYPE,UUID <root source>
+  lsblk-esp-P.txt          lsblk -ndP -o PKNAME,PARTN,PARTUUID <ESP source>
+  recovery-cmdline.txt     the "Kernel command line:" of the recovery on the
+                           serial console (an extra addon adds console=ttyS0)
+
+ai45-snapper/
+  bootctl-print-esp-path-unmounted.stderr   bootctl --print-esp-path, ESP unmounted
+  efivar-LoaderDevicePartUUID.bin           /sys/firmware/efi/efivars/LoaderDevicePartUUID-
+                                            4a67b082-0a4c-41cf-b6c7-440b29bb8c4f (systemd-boot 262)
+  kbd-model-map.txt                         /usr/share/systemd/kbd-model-map (systemd 262.2)
+  uname-r.txt                               uname -r
+
+ai45-luks/
+  etc-kernel-cmdline.txt           /etc/kernel/cmdline
+  etc-vconsole.conf-de.txt         /etc/vconsole.conf after
+                                   localectl set-keymap de-latin1-nodeadkeys
+  recovery-failed-cryptsetup.txt   systemctl list-units --state=failed --plain
+                                   --no-legend --no-pager 'systemd-cryptsetup@*.service'
+                                   in the recovery after three wrong passphrases
+
+ai45-snappac-used/
+  snapper-root-{1..5}-info.xml   /.snapshots/<n>/info.xml: two kernel versions,
+                                 a description with non-ASCII text and "& <test>"
+  snapper-home-1-info.xml        /home/.snapshots/1/info.xml
+  snapshots-pkgbase.txt          grep -H . /.snapshots/*/snapshot/usr/lib/modules/*/pkgbase
+  btrfs-subvolume-list-o.txt     btrfs subvolume list -o /
+  etc-fstab.txt                  /etc/fstab
+  etc-kernel-cmdline.txt         /etc/kernel/cmdline
+
+ai45-plasma/ (Wayland session)
+  session-environ-plasmashell.txt   environment of plasmashell
+  terminals.txt                     command -v of 16 terminals, none installed
+  notify-send-help.txt              notify-send --help (libnotify 0.8.9)
+
+container/ (archlinux container)
+  lsinitcpio.txt               lsinitcpio of an image built there
+  mkinitcpio-help-42.2.txt     mkinitcpio --help (42.2)
+  mkinitcpio-help-39.2.txt     mkinitcpio --help (39.2 from the Arch Linux Archive,
+                               the last version before 40)
+  mkinitcpio-39.2-nopost.txt   mkinitcpio 39.2 with --nopost: stdout and stderr
+                               (exit status 1, no image)
+  mount-version-2.42.4.txt     mount --version (util-linux 2.42.4)
+  mount-version-2.40.4.txt     mount --version (2.40.4 from the Arch Linux Archive,
+                               the last version before 2.41)
+  bootctl-list-*.json          SYSTEMD_RELAX_ESP_CHECKS=1 bootctl --esp-path=<esp>
+                               --no-variables list --json=short (systemd 262) on an
+                               ESP with the recovery's UKI and loader.conf "timeout 3"
+                               beside:
+    type1           a type #1 entry without sort-key
+    type1-default   the same, named as default in loader.conf
+    type1-sortkey   the same with "sort-key arch"
+    uki             the system's UKI arch-linux.efi (Arch's os-release)

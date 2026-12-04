@@ -1,0 +1,16 @@
+#!/bin/bash
+# pacman -Qqo: owners from "<path> <package>" lines in $FAKE/owners
+echo "pacman $*" >> "$CALLS"
+[[ $1 == -Qqo ]] || exit 1
+shift
+rc=0
+for path; do
+    owner=$(awk -v p="$path" '$1 == p { print $2 }' "$FAKE/owners")
+    if [[ -n $owner ]]; then
+        echo "$owner"
+    else
+        echo "error: No package owns $path" >&2
+        rc=1
+    fi
+done
+exit "$rc"

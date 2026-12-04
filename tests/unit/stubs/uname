@@ -1,0 +1,3 @@
+#!/bin/bash
+echo "uname $*" >> "$CALLS"
+[[ $* == -r ]] && cat "$FAKE/uname-r"

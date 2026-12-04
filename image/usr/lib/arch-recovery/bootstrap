@@ -1,0 +1,17 @@
+#!/bin/bash
+# Start-up of the recovery, run by arch-recovery.service on tty1: the
+# installed root read-only at /sysroot, then the menu in kmscon. On failure a
+# message how to reboot.
+# shellcheck source-path=SCRIPTDIR/../../../..
+set -uo pipefail
+
+# shellcheck source=lib/common.sh
+. /usr/lib/arch-recovery/lib/common.sh
+# shellcheck source=lib/cmdline.sh
+. /usr/lib/arch-recovery/lib/cmdline.sh
+# shellcheck source=lib/keyboard.sh
+. /usr/lib/arch-recovery/lib/keyboard.sh
+# shellcheck source=lib/bootstrap.sh
+. /usr/lib/arch-recovery/lib/bootstrap.sh
+
+bootstrap "$(< /proc/cmdline)"

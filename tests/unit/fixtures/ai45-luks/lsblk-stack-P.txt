@@ -1,0 +1,3 @@
+NAME="root" TYPE="crypt" FSTYPE="btrfs" UUID="d77043ba-65d8-4704-b66b-98dbf8731e00"
+NAME="vda2" TYPE="part" FSTYPE="crypto_LUKS" UUID="ea795cbd-2374-40b6-8c89-eff4a557f799"
+NAME="vda" TYPE="disk" FSTYPE="" UUID=""

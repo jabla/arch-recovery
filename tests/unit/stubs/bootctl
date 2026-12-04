@@ -1,0 +1,18 @@
+#!/bin/bash
+# bootctl of the fake system in $FAKE: --print-esp-path prints its ESP when
+# mounted. "list --json=short" of that ESP prints $FAKE/bootctl-list.json.
+echo "bootctl $*" >> "$CALLS"
+case $* in
+    --print-esp-path)
+        if [[ -f $FAKE/esp-mounted ]]; then
+            echo "$FAKE/esp"
+        else
+            cat "$FIXTURES/ai45-snapper/bootctl-print-esp-path-unmounted.stderr" >&2
+            exit 1
+        fi
+        ;;
+    "--esp-path=$FAKE/esp list --json=short --no-pager")
+        cat "$FAKE/bootctl-list.json" 2>/dev/null
+        ;;
+    *) exit 1 ;;
+esac

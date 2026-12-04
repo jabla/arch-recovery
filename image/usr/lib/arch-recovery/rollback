@@ -1,0 +1,26 @@
+#!/bin/bash
+# Roll back to the booted snapshot: run as root in a terminal of a snapshot
+# booted from the recovery's menu. Asks first, prints the log. The
+# snapshot's overlay holds this file with the lib files in
+# /usr/local/lib/arch-recovery.
+# shellcheck source-path=SCRIPTDIR/../../../..
+set -uo pipefail
+
+# shellcheck source=lib/common.sh
+. /usr/local/lib/arch-recovery/lib/common.sh
+# shellcheck source=lib/cmdline.sh
+. /usr/local/lib/arch-recovery/lib/cmdline.sh
+# shellcheck source=lib/snapshots.sh
+. /usr/local/lib/arch-recovery/lib/snapshots.sh
+# shellcheck source=lib/esp.sh
+. /usr/local/lib/arch-recovery/lib/esp.sh
+# shellcheck source=lib/secureboot.sh
+. /usr/local/lib/arch-recovery/lib/secureboot.sh
+# shellcheck source=lib/inroot.sh
+. /usr/local/lib/arch-recovery/lib/inroot.sh
+# shellcheck source=lib/boot.sh
+. /usr/local/lib/arch-recovery/lib/boot.sh
+# shellcheck source=lib/rollback.sh
+. /usr/local/lib/arch-recovery/lib/rollback.sh
+
+rollback_booted "$(< /proc/cmdline)"

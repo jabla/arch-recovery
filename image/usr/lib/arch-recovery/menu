@@ -1,0 +1,31 @@
+#!/bin/bash
+# The recovery menu, started by the bootstrap in kmscon on tty1 with the
+# installed root mounted read-only at /sysroot and kmscon's keyboard layouts
+# as its argument
+# shellcheck source-path=SCRIPTDIR/../../../..
+set -uo pipefail
+
+# shellcheck source=lib/common.sh
+. /usr/lib/arch-recovery/lib/common.sh
+# shellcheck source=lib/snapshots.sh
+. /usr/lib/arch-recovery/lib/snapshots.sh
+# shellcheck source=lib/chroot.sh
+. /usr/lib/arch-recovery/lib/chroot.sh
+# shellcheck source=lib/inroot.sh
+. /usr/lib/arch-recovery/lib/inroot.sh
+# shellcheck source=lib/boot.sh
+. /usr/lib/arch-recovery/lib/boot.sh
+# shellcheck source=lib/rollback.sh
+. /usr/lib/arch-recovery/lib/rollback.sh
+# shellcheck source=lib/keyboard.sh
+. /usr/lib/arch-recovery/lib/keyboard.sh
+# shellcheck source=lib/esp.sh
+. /usr/lib/arch-recovery/lib/esp.sh
+# shellcheck source=lib/secureboot.sh
+. /usr/lib/arch-recovery/lib/secureboot.sh
+# shellcheck source=lib/menu.sh
+. /usr/lib/arch-recovery/lib/menu.sh
+
+# A line in the kernel log: the menu is up
+echo 'arch-recovery: menu ready' > /dev/kmsg
+run_menu "${1-}"

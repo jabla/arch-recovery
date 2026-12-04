@@ -1,0 +1,11 @@
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Target = *
+
+[Action]
+Description = Updating the recovery image if its inputs changed...
+When = PostTransaction
+Exec = /usr/bin/arch-recovery hook-update
+NeedsTargets

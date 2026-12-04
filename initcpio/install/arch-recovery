@@ -1,0 +1,105 @@
+#!/bin/bash
+# mkinitcpio install hook of the recovery image: the recovery in a systemd
+# initrd that never switches root. Only for the image's own config,
+# /usr/lib/arch-recovery/initcpio/mkinitcpio.conf.
+
+build() {
+    local dir=/usr/lib/arch-recovery f p dest
+    local -a files
+
+    # Storage, file systems, crypto and keyboards (a pattern with a slash
+    # matches below the module directory). Named, not mkinitcpio's block and
+    # keyboard hooks: without autodetect those make the image 15 MB larger.
+    for f in '/kernel/fs/nls/' '/ata/' '/crypto/' '/tpm/' '/input/keyboard/' '/input/serio/'; do
+        add_all_modules "$f"
+    done
+    map add_module ahci? atkbd? btrfs dm-crypt dm-mod evdev? ext4? f2fs? hid-apple? hid-generic? \
+        hv_storvsc? i2c-designware-pci? i2c-designware-platform? i2c_hid_acpi? i8042? \
+        intel-lpss-acpi? intel-lpss-pci? mmc_block? mptsas? mptspi? nvme? overlay scsi_mod? sd_mod? \
+        sdhci-acpi? sdhci-pci? serio? sr_mod? uas? usb-storage? usbhid? vfat virtio_blk? \
+        virtio_console? virtio_pci? virtio_scsi? vmd? vmw_pvscsi? xen-blkfront? xfs? \
+        xhci-pci-renesas?
+
+    # bash first: fzf runs --preview through $SHELL or sh, scripts need /bin/sh
+    add_binary bash
+    add_symlink /usr/bin/sh bash
+
+    # Every command of the basic tool packages, so the scripts find what they call
+    for p in attr coreutils findutils gawk grep kmod sed util-linux; do
+        mapfile -t files < <(pacman -Qlq "$p" | grep '^/usr/bin/.')
+        for f in "${files[@]}"; do
+            if [[ -f $f && -x $f ]]; then
+                add_binary "$f"
+            fi
+        done
+    done
+    map add_binary btrfs clear cryptsetup fzf kexec kmscon systemctl systemd-nspawn udevadm
+
+    # kmscon: font engines without the GL modules, fontconfig with DejaVu
+    # only (other font packages put their fonts and configs into the same
+    # directories)
+    for f in /usr/lib/kmscon/mod-{freetype,pango,psf,unifont}.so; do
+        add_binary "$f"
+    done
+    mapfile -t files < <(pacman -Qlq fontconfig ttf-dejavu |
+        grep -E '^/(etc/fonts|usr/share/fontconfig)/.*[^/]$|\.ttf$')
+    map add_file "${files[@]}"
+    for f in /etc/fonts/conf.d/*.conf; do
+        if [[ -L $f && -e $BUILDROOT$(realpath -- "$f") ]]; then
+            add_symlink "$f"
+        fi
+    done
+    add_full_dir /usr/share/xkeyboard-config-2
+    add_symlink /usr/share/X11/xkb /usr/share/xkeyboard-config-2
+    # The layout of a vconsole.conf without XKBLAYOUT: systemd's table for its KEYMAP
+    add_file /usr/share/systemd/kbd-model-map
+    add_file /usr/share/terminfo/x/xterm-256color
+    add_file /usr/share/terminfo/l/linux
+    add_full_dir /usr/share/kbd/keymaps
+    # The locale's data too: bash prints the \u escapes of non-ASCII text
+    # (Snapper's descriptions) only in a UTF-8 locale
+    add_full_dir /usr/lib/locale/C.utf8
+    printf 'LANG=C.UTF-8\n' | add_file - /etc/locale.conf 644
+
+    # D-Bus system bus and systemd-machined: systemd-nspawn needs them
+    add_binary /usr/lib/systemd/systemd-machined
+    if [[ -x /usr/bin/dbus-broker ]]; then
+        add_binary dbus-broker
+    fi
+    map add_systemd_unit dbus.socket dbus.service systemd-machined.service \
+        systemd-machined.socket machine.slice
+    map add_file /usr/share/dbus-1/system.conf \
+        /usr/share/dbus-1/system.d/org.freedesktop.{systemd1,machine1}.conf \
+        /usr/share/dbus-1/system-services/org.freedesktop.{systemd1,machine1}.service
+    getent passwd dbus >> "$BUILDROOT/etc/passwd"
+    getent group dbus >> "$BUILDROOT/etc/group"
+
+    # Rollback: cmp finds the boot files that the snapshot's build changed
+    add_binary cmp
+
+    # The recovery's files: the shared functions and the image tree at the
+    # same paths in the image
+    map add_file "$dir"/lib/*.sh
+    while IFS= read -r -d '' f; do
+        dest=${f#"$dir/image"}
+        if [[ -L $f ]]; then
+            add_dir "${dest%/*}"
+            ln -sfn "$(readlink "$f")" "$BUILDROOT$dest"
+        else
+            add_file "$f" "$dest"
+        fi
+    done < <(find "$dir/image" ! -type d -print0)
+    ln -sfn ../usr/lib/os-release "$BUILDROOT/etc/os-release"
+    ln -sfn ../usr/lib/os-release "$BUILDROOT/etc/initrd-release"
+
+    # Booting a snapshot: the overlay hook for the snapshot's mkinitcpio and
+    # systemctl kexec
+    map add_file "$dir"/initcpio/{install,hooks}/arch-recovery-overlay
+    add_systemd_unit kexec.target
+}
+
+help() {
+    cat <<HELPEOF
+The arch-recovery image. Only for its own config, see /usr/lib/arch-recovery.
+HELPEOF
+}

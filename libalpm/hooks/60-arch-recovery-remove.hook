@@ -1,0 +1,9 @@
+[Trigger]
+Type = Package
+Operation = Remove
+Target = arch-recovery
+
+[Action]
+Description = Removing the recovery image and its boot entries...
+When = PreTransaction
+Exec = /usr/bin/arch-recovery hook-remove

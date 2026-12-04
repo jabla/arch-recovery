@@ -1,0 +1,1 @@
+cryptdevice=PARTUUID=5b1630c3-f432-4ae3-ad4b-a71d2ce17896:root root=/dev/mapper/root zswap.enabled=0 rootflags=subvol=@ rw rootfstype=btrfs

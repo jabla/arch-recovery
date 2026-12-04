@@ -1,0 +1,13 @@
+#!/bin/bash
+# The container type in $FAKE/container (none without it), a chroot when
+# $FAKE/chroot exists
+echo "systemd-detect-virt $*" >> "$CALLS"
+case "$*" in
+    "--container")
+        virt=$(cat "$FAKE/container" 2>/dev/null || echo none)
+        echo "$virt"
+        [[ $virt != none ]]
+        ;;
+    "-q --chroot") [[ -f $FAKE/chroot ]] ;;
+    *) exit 1 ;;
+esac

@@ -1,0 +1,7 @@
+# make
+/man/arch-recovery.8
+# makepkg
+/src/
+/pkg/
+*.pkg.tar.zst
+/arch-recovery-*.tar.gz

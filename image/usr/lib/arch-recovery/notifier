@@ -1,0 +1,15 @@
+#!/bin/bash
+# The notification in a snapshot that the recovery booted: roll back to it
+# or stay. The snapshot's overlay holds this file, its lib files in
+# /usr/local/lib/arch-recovery and an XDG autostart entry.
+# shellcheck source-path=SCRIPTDIR/../../../..
+set -uo pipefail
+
+# shellcheck source=lib/common.sh
+. /usr/local/lib/arch-recovery/lib/common.sh
+# shellcheck source=lib/boot.sh
+. /usr/local/lib/arch-recovery/lib/boot.sh
+# shellcheck source=lib/notifier.sh
+. /usr/local/lib/arch-recovery/lib/notifier.sh
+
+run_notifier

@@ -1,0 +1,1 @@
+root=PARTUUID=afefa5eb-5d65-4a78-8daa-99b44b1694e6 zswap.enabled=0 rootflags=subvol=@ rw rootfstype=btrfs

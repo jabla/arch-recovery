@@ -1,0 +1,9 @@
+#!/bin/bash
+# findmnt of the fake system in $FAKE
+echo "findmnt $*" >> "$CALLS"
+case "$*" in
+    "-no FSTYPE /") cat "$FAKE/root-fstype" ;;
+    "-nvP -o SOURCE,UUID,FSTYPE,FSROOT /") cat "$FAKE/findmnt-root" ;;
+    "-nvo SOURCE -t vfat --mountpoint $FAKE/esp") cat "$FAKE/esp-source" ;;
+    *) exit 1 ;;
+esac

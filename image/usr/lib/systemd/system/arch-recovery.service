@@ -1,0 +1,20 @@
+[Unit]
+Description=Arch Linux Recovery menu
+DefaultDependencies=no
+# basic.target comes after sysinit.target and so after systemd's LUKS
+# passphrase prompts (cryptsetup.target). No emergency target on failure: the
+# image's root account is locked, the bootstrap says how to reboot.
+Wants=systemd-udevd.service
+After=basic.target systemd-udev-trigger.service
+
+[Service]
+Type=exec
+ExecStart=/usr/lib/arch-recovery/bootstrap
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+# A reboot (Ctrl+Alt+Del on another console) waits for a running rollback,
+# which ignores SIGTERM. reboot.target forces it after 30 minutes.
+TimeoutStopSec=infinity

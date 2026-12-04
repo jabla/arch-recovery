@@ -1,0 +1,6 @@
+NAME="Arch Linux"
+PRETTY_NAME="Arch Linux Recovery"
+ID=arch
+# Sort key in systemd-boot: after the system's own images ("arch"), so the
+# recovery never becomes the default entry
+IMAGE_ID=arch-recovery

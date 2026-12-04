@@ -1,0 +1,43 @@
+#!/bin/bash
+# mkinitcpio install hook of the initramfs that boots a snapshot: an
+# overlay in RAM over the read-only snapshot, with the files that the
+# recovery put next to this hook below arch-recovery/overlay. Only for that
+# initramfs, which the snapshot's own mkinitcpio builds in the recovery.
+
+build() {
+    local dir=${BASH_SOURCE[0]%/install/*}
+
+    add_module overlay
+    add_full_dir "$dir/arch-recovery/overlay" '*' "$dir"
+
+    # add_systemd_unit is there when the systemd hook ran before this one
+    if declare -F add_systemd_unit >/dev/null; then
+        # The unit's commands, also without the base hook's busybox
+        map add_binary bash cp mkdir rm
+        add_file "$dir/hooks/arch-recovery-overlay" /hooks/arch-recovery-overlay 644
+        add_file - /usr/lib/systemd/system/arch-recovery-overlay.service 644 <<'EOF'
+[Unit]
+Description=Overlay in RAM over the booted snapshot
+DefaultDependencies=no
+Requires=sysroot.mount
+After=sysroot.mount
+Before=initrd-root-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/bash -c '. /hooks/arch-recovery-overlay && overlay_root /sysroot'
+EOF
+        add_symlink /usr/lib/systemd/system/initrd-root-fs.target.wants/arch-recovery-overlay.service \
+            /usr/lib/systemd/system/arch-recovery-overlay.service
+    else
+        add_runscript
+    fi
+}
+
+help() {
+    cat <<HELPEOF
+Overlay in RAM over a snapshot that arch-recovery boots. Only for the
+initramfs that the recovery builds for that boot.
+HELPEOF
+}

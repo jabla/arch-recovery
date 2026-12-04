@@ -1,0 +1,91 @@
+name: build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  # Weekly against the current Arch packages
+  schedule:
+    - cron: '0 8 * * 1'
+      timezone: Europe/Berlin
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: archlinux:latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Retried: a mirror flake would otherwise fail the run.
+      - name: Install the test tools
+        run: |
+          for i in 1 2 3; do
+            pacman -Syu --noconfirm --needed bats diffutils make shellcheck && exit 0
+            if [ "$i" -lt 3 ]; then
+              echo "::warning::pacman failed (attempt $i of 3), retrying in 30 s"
+              sleep 30
+            fi
+          done
+          exit 1
+
+      - name: shellcheck and bats
+        run: make check
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: archlinux:latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # linux for the image. ttf-hack is a font the image must leave out.
+      - name: Install the toolchain, the package's dependencies, linux and ttf-hack
+        shell: bash
+        run: |
+          deps=$(. ./PKGBUILD && echo "${depends[*]} ${makedepends[*]}")
+          for i in 1 2 3; do
+            # shellcheck disable=SC2086
+            pacman -Syu --noconfirm --needed base-devel namcap linux ttf-hack $deps && exit 0
+            if [ "$i" -lt 3 ]; then
+              echo "::warning::pacman failed (attempt $i of 3), retrying in 30 s"
+              sleep 30
+            fi
+          done
+          exit 1
+
+      - name: Add the build user
+        run: |
+          useradd -m builder
+          chown builder: .
+
+      - name: Build the package
+        run: |
+          make dist
+          runuser -u builder -- makepkg --noconfirm
+
+      # Expected warnings: no ELF files, so every dependency "may not be
+      # needed" (the image build uses them).
+      - name: namcap
+        shell: bash
+        run: |
+          namcap PKGBUILD ./*.pkg.tar.zst | tee /tmp/namcap.log
+          if grep -q ' E: ' /tmp/namcap.log; then exit 1; fi
+
+      # The package's own hook builds nothing in a container.
+      - name: Install the package and check a recovery image
+        run: |
+          pacman -U --noconfirm ./*.pkg.tar.zst
+          tests/image/check.sh
+
+      # In the package: the image's pacman.conf does not extract man pages.
+      - name: Check the man page
+        run: |
+          bsdtar -xOf ./*.pkg.tar.zst usr/share/man/man8/arch-recovery.8.gz | zcat |
+            grep -q '^\.TH "arch\\-recovery" "8"'

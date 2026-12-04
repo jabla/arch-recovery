@@ -1,0 +1,1 @@
+SOURCE="/dev/mapper/root" UUID="d77043ba-65d8-4704-b66b-98dbf8731e00" FSTYPE="btrfs" FSROOT="/@"

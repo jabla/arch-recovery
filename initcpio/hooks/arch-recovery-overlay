@@ -1,0 +1,38 @@
+# shellcheck shell=busybox
+# Runtime part of the arch-recovery-overlay hook, sourced: busybox ash runs
+# it as a late hook, bash from the hook's systemd unit.
+
+# Mount an overlay over the read-only snapshot at $1: its upper layer is a
+# tmpfs with the files of /arch-recovery/overlay. The tmpfs stays outside
+# the booted system.
+overlay_root() {
+    local dir=/arch-recovery/rw
+    if ! mkdir -p "$dir" || ! mount -t tmpfs -o mode=0755 tmpfs "$dir"; then
+        echo "arch-recovery: no tmpfs for the overlay, the snapshot stays read-only" >&2
+        return 1
+    fi
+    if ! mkdir -m 0755 "$dir/upper" "$dir/work" ||
+        ! cp -a /arch-recovery/overlay/. "$dir/upper/" ||
+        ! mount -t overlay -o "lowerdir=$1,upperdir=$dir/upper,workdir=$dir/work" overlay "$1"; then
+        umount "$dir"
+        echo "arch-recovery: the overlay failed, the snapshot stays read-only" >&2
+        return 1
+    fi
+    # Snapshots taken during a pacman transaction (snap-pac) hold its lock
+    rm -f "$1/var/lib/pacman/db.lck"
+}
+
+# Overlay the root that mkinitcpio's busybox init mounted: at $1 when that
+# exists, else at $2
+overlay_busybox_root() {
+    if [ -d "$1" ]; then
+        overlay_root "$1"
+    else
+        overlay_root "$2"
+    fi
+}
+
+run_latehook() {
+    # mkinitcpio 41 and older mount the root at /new_root
+    overlay_busybox_root /sysroot /new_root
+}

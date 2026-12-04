@@ -1,0 +1,8 @@
+#!/bin/bash
+# sbctl status --json from $FAKE/sbctl-status. sign appends a marker.
+echo "sbctl $*" >> "$CALLS"
+case $1 in
+    status) cat "$FAKE/sbctl-status" ;;
+    sign) echo signed >> "$2" ;;
+    *) exit 1 ;;
+esac

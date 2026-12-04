@@ -1,0 +1,13 @@
+early_cpio
+lib
+usr/
+etc/passwd
+lib
+usr/
+usr/bin/
+usr/bin/bash
+usr/bin/fzf
+usr/bin/kmscon
+usr/lib/arch-recovery/menu
+usr/lib/systemd/system/initrd.target
+usr/share/fonts/TTF/DejaVuSansMono.ttf

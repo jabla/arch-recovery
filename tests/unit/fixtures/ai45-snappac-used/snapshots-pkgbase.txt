@@ -1,0 +1,5 @@
+/.snapshots/1/snapshot/usr/lib/modules/7.3.6-arch1-1/pkgbase:linux
+/.snapshots/2/snapshot/usr/lib/modules/7.3.6-arch1-1/pkgbase:linux
+/.snapshots/3/snapshot/usr/lib/modules/7.3.6-arch1-1/pkgbase:linux
+/.snapshots/4/snapshot/usr/lib/modules/7.3.6-arch1-1/pkgbase:linux
+/.snapshots/5/snapshot/usr/lib/modules/7.3.6-arch1-2/pkgbase:linux

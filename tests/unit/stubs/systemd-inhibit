@@ -1,0 +1,12 @@
+#!/bin/bash
+# systemd-inhibit: holds the lock ($FAKE/inhibited) while the command after
+# its options runs
+echo "systemd-inhibit $*" >> "$CALLS"
+while [[ $1 == --* ]]; do
+    shift
+done
+touch "$FAKE/inhibited"
+"$@"
+rc=$?
+rm -f "$FAKE/inhibited"
+exit "$rc"

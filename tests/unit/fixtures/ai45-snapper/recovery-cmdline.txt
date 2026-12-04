@@ -1,0 +1,1 @@
+quiet root=UUID=30e7e149-cea8-4c50-af97-71b88f62c801 rootflags=subvol=/@ vconsole.keymap=us console=ttyS0 console=tty0 loglevel=7 systemd.log_target=kmsg

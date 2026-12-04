@@ -1,0 +1,7 @@
+[Unit]
+Description=Arch Linux Recovery
+DefaultDependencies=no
+Wants=basic.target
+After=basic.target
+Requires=arch-recovery.service
+AllowIsolate=yes

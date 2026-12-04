@@ -1,0 +1,19 @@
+# Static information about the filesystems.
+# See fstab(5) for details.
+
+# <file system> <dir> <type> <options> <dump> <pass>
+# /dev/vda2
+UUID=30e7e149-cea8-4c50-af97-71b88f62c801	/         	btrfs     	rw,relatime,compress=zstd:3,discard=async,space_cache=v2,subvol=/@	0 0
+
+# /dev/vda2
+UUID=30e7e149-cea8-4c50-af97-71b88f62c801	/home     	btrfs     	rw,relatime,compress=zstd:3,discard=async,space_cache=v2,subvol=/@home	0 0
+
+# /dev/vda2
+UUID=30e7e149-cea8-4c50-af97-71b88f62c801	/var/cache/pacman/pkg	btrfs     	rw,relatime,compress=zstd:3,discard=async,space_cache=v2,subvol=/@pkg	0 0
+
+# /dev/vda2
+UUID=30e7e149-cea8-4c50-af97-71b88f62c801	/var/log  	btrfs     	rw,relatime,compress=zstd:3,discard=async,space_cache=v2,subvol=/@log	0 0
+
+# /dev/vda1
+UUID=FFB9-027A      	/boot     	vfat      	rw,relatime,fmask=0177,dmask=0077,codepage=437,iocharset=ascii,shortname=mixed,utf8,errors=remount-ro	0 2
+

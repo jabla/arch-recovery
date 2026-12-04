@@ -1,0 +1,23 @@
+#!/bin/bash
+# arch-recovery: the recovery boot entry of this system, see "arch-recovery help"
+# shellcheck source-path=SCRIPTDIR/..
+set -uo pipefail
+
+# shellcheck source=lib/common.sh
+. /usr/lib/arch-recovery/lib/common.sh
+# shellcheck source=lib/build.sh
+. /usr/lib/arch-recovery/lib/build.sh
+# shellcheck source=lib/esp.sh
+. /usr/lib/arch-recovery/lib/esp.sh
+# shellcheck source=lib/cmdline.sh
+. /usr/lib/arch-recovery/lib/cmdline.sh
+# shellcheck source=lib/firmware.sh
+. /usr/lib/arch-recovery/lib/firmware.sh
+# shellcheck source=lib/inroot.sh
+. /usr/lib/arch-recovery/lib/inroot.sh
+# shellcheck source=lib/secureboot.sh
+. /usr/lib/arch-recovery/lib/secureboot.sh
+# shellcheck source=lib/host.sh
+. /usr/lib/arch-recovery/lib/host.sh
+
+main "$@"

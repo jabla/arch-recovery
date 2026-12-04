@@ -1,0 +1,1 @@
+PKNAME="vda" PARTN="1" PARTUUID="3dc3f1ef-c2ae-4564-9e9b-2401875f2f50"
