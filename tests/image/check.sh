@@ -2,15 +2,17 @@
 # Check a recovery image built from the installed package: its contents and
 # that systemd-boot keeps the system's own image as the default entry. Runs as
 # root in a container with the package, linux and ttf-hack (a font the image
-# must leave out) installed.
+# must leave out) installed, without EFI variables.
 set -euo pipefail
 
 # shellcheck source=lib/common.sh
 . /usr/lib/arch-recovery/lib/common.sh
 # shellcheck source=lib/build.sh
 . /usr/lib/arch-recovery/lib/build.sh
-# shellcheck source=lib/host.sh
-. /usr/lib/arch-recovery/lib/host.sh
+# shellcheck source=lib/esp.sh
+. /usr/lib/arch-recovery/lib/esp.sh
+# shellcheck source=lib/checks.sh
+. /usr/lib/arch-recovery/lib/checks.sh
 
 fail() {
     echo "FAIL: $*" >&2
@@ -23,7 +25,9 @@ kernels=(/usr/lib/modules/*/vmlinuz)
 kver=${kernels[0]%/vmlinuz}
 kver=${kver##*/}
 cd /
-build_image "$kver" "$work/recovery.efi" || fail "the build failed"
+printf 'quiet root=UUID=00000000-0000-4000-8000-000000000001 rootflags=subvol=/@\n' > "$work/cmdline"
+build_image "$kver" "$work/recovery.efi" "$work/cmdline" || fail "the build failed"
+grep -qaF -- "$(< "$work/cmdline")" "$work/recovery.efi" || fail "the image lacks its command line"
 image_inputs "$work/recovery.efi" > "$work/inputs" || fail "no inputs"
 mkdir "$work/root"
 cd "$work/root"
@@ -107,7 +111,7 @@ done
 # systemd without the base hook
 hookdir=$work/overlay-hook
 mkdir -p "$hookdir/arch-recovery/overlay/etc"
-cp -r /usr/lib/arch-recovery/initcpio/{install,hooks} "$hookdir/"
+cp -R /usr/lib/arch-recovery/initcpio/{install,hooks} "$hookdir/"
 echo 'the overlay fstab' > "$hookdir/arch-recovery/overlay/etc/fstab"
 for hooks in 'base udev autodetect microcode modconf kms keyboard keymap consolefont block filesystems fsck' \
     'systemd autodetect microcode modconf kms keyboard sd-vconsole block filesystems fsck'; do
@@ -148,7 +152,7 @@ done
 # Renesas USB 3 cards and the disk controllers of Hyper-V, VMware and Xen
 for m in btrfs dm-crypt nvme overlay vfat virtio_blk hv_storvsc vmw_pvscsi mptsas mptspi \
     xen-blkfront xhci-pci-renesas; do
-    find usr/lib/modules -name "$m.ko*" | grep -q . ||
+    [[ -n $(find usr/lib/modules -name "$m.ko*" -print -quit) ]] ||
         grep -q "/$m.ko\$" "/usr/lib/modules/$kver/modules.builtin" || fail "no module $m"
 done
 
@@ -160,9 +164,9 @@ if grep -qx ttf-hack "$work/inputs"; then
     fail "ttf-hack is an input"
 fi
 
-# systemd-boot without a default in loader.conf (archinstall) boots the first
-# entry: the system's own UKI must sort first. Its os-release as mkinitcpio
-# writes it, with the kernel as VERSION_ID.
+# The default entry check on an ESP without a default in loader.conf
+# (archinstall's) with the image and the system's own UKI: its os-release as
+# mkinitcpio writes it, with the kernel as VERSION_ID
 esp=$work/esp
 mkdir -p "$esp/EFI/Linux" "$esp/loader"
 printf 'timeout 3\n' > "$esp/loader/loader.conf"
@@ -170,23 +174,18 @@ cp "$work/recovery.efi" "$esp/EFI/Linux/arch-recovery.efi"
 { echo "VERSION_ID=$kver"; grep -v '^VERSION_ID=' /usr/lib/os-release; } > "$work/os-release"
 ukify build --linux="/usr/lib/modules/$kver/vmlinuz" --uname="$kver" \
     --os-release=@"$work/os-release" --output="$esp/EFI/Linux/arch-linux.efi" >/dev/null
-SYSTEMD_RELAX_ESP_CHECKS=1 bootctl --esp-path="$esp" --no-variables --no-pager list > "$work/list"
-grep -A2 'title: Arch Linux (default)' "$work/list" | grep -q 'id: arch-linux.efi' ||
-    fail "the system's image is not the default entry: $(grep -E 'title|id:' "$work/list")"
-grep -A2 'title: Arch Linux Recovery' "$work/list" | grep -q 'id: arch-recovery.efi' ||
-    fail "the recovery is not listed"
-[[ -z $(SYSTEMD_RELAX_ESP_CHECKS=1 warn_default_entry "$esp" 2>&1) ]] ||
-    fail "a default entry warning beside the system's image"
-
+export SYSTEMD_RELAX_ESP_CHECKS=1 ESP_MOUNT=$esp
+check_default || fail "the system's image is not the default entry"
 # A type #1 entry without sort-key instead of the system's image (archinstall
-# without unified kernel images) sorts after the recovery: rebuild warns
+# without unified kernel images) sorts after the recovery
 rm "$esp/EFI/Linux/arch-linux.efi"
 mkdir "$esp/loader/entries"
 printf 'title Arch Linux\nlinux /vmlinuz-linux\n' > "$esp/loader/entries/2024-01-01_12-00-00_linux.conf"
-SYSTEMD_RELAX_ESP_CHECKS=1 bootctl --esp-path="$esp" --no-variables --no-pager list > "$work/list"
-grep -A2 'title: Arch Linux Recovery (default)' "$work/list" | grep -q 'id: arch-recovery.efi' ||
-    fail "the recovery is not the default before a type #1 entry: $(grep -E 'title|id:' "$work/list")"
-[[ $(SYSTEMD_RELAX_ESP_CHECKS=1 warn_default_entry "$esp" 2>&1) == *warning* ]] || fail "no default entry warning"
+out=$(check_default 2>&1) || :
+[[ $out == *"failed: systemd-boot would start the recovery by default: "* ]] ||
+    fail "the recovery is not the default before a type #1 entry: $out"
+printf 'default 2024-01-01_12-00-00_linux.conf\n' >> "$esp/loader/loader.conf"
+check_default || fail "the default in loader.conf does not count"
 
 echo "image check passed: kernel $kver, $(du -h --apparent-size "$work/recovery.efi" | cut -f1)," \
     "$(wc -l < "$work/inputs") input packages"

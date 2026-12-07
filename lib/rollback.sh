@@ -13,12 +13,6 @@
 #   RB_ROOT  the root subvolume as a path from the top level (archinstall: @)
 #   RB_NUM   the number of the snapshot to go back to
 
-# True when $1 is the root directory of a Btrfs subvolume
-is_subvolume() {
-    [[ $(stat -c %i -- "$1" 2>/dev/null) == 256 &&
-        $(stat -f -c %T -- "$1" 2>/dev/null) == btrfs ]]
-}
-
 # Lock out a second rollback, create the working directory and mount the
 # top level of the Btrfs device $1 read-only there
 rollback_begin() {
@@ -35,7 +29,8 @@ rollback_begin() {
 
 # Go back to the snapshot number $2 of the root subvolume $1 (a path from
 # the top level). Fails when either is missing or the snapshot holds no
-# kernel.
+# kernel. With Secure Boot on it fails when the snapshot has no sbctl keys:
+# the firmware would refuse the boot files that its mkinitcpio builds.
 rollback_target() {
     local entry=$RB_WORK/top/$1/.snapshots/$2
     RB_ROOT=$1 RB_NUM=$2
@@ -49,6 +44,11 @@ rollback_target() {
     fi
     if [[ -z $(tree_kernels "$entry/snapshot") ]]; then
         err "snapshot #$2 holds no kernel"
+        return 1
+    fi
+    if secure_boot_on && [[ ! -d $entry/snapshot/var/lib/sbctl/keys ]]; then
+        err "Secure Boot is on but snapshot #$2 has no sbctl keys to sign its boot files:" \
+            "turn Secure Boot off in the firmware's setup before the rollback"
         return 1
     fi
 }
@@ -97,7 +97,7 @@ rollback_summary() {
     local -A info
     read_snapper_info "$entry/info.xml" info
     kernels=$(tree_kernel_list "$entry/snapshot")
-    date=$(local_date "$(SYSROOT=$RB_WORK/top/$RB_ROOT target_tz)" "${info[date]-}")
+    date=$(snapper_date "${info[date]-}")
     printf 'Snapshot: #%s, %s\nPath: %s\nDescription: %s\nKernels: %s\n\n' "$RB_NUM" "$date" \
         "$RB_ROOT/.snapshots/$RB_NUM/snapshot" "${info[description]-}" "$kernels"
     printf 'The current root is kept as the read-only snapshot "%s",' "$(old_root_description)"
@@ -108,125 +108,20 @@ rollback_summary() {
     fi
 }
 
-# Read the line of the fstab $1 for the mount point $3 (default /boot) into
-# the associative array named $2: SOURCE, FSTYPE and OPTIONS. True when it is
-# an ESP (vfat).
-fstab_esp() {
-    local line
-    local -n esp_=$2
-    line=$(findmnt --fstab --tab-file "$1" -nP -o SOURCE,FSTYPE,OPTIONS \
-        --mountpoint "${3:-/boot}" 2>/dev/null)
-    read_pairs "$line" esp_
-    [[ ${esp_[FSTYPE]-} == vfat ]]
-}
-
-# The mount points of the fstab $1 without a trailing slash, one per line.
-# Swap has none.
-fstab_targets() {
-    local target
-    while IFS= read -r target; do
-        [[ $target == /* ]] || continue
-        while [[ $target == ?*/ ]]; do
-            target=${target%/}
-        done
-        printf '%s\n' "$target"
-    done < <(findmnt --fstab --tab-file "$1" -nr -o TARGET 2>/dev/null)
-}
-
-# The ESP for the system tree $1 whose /etc/fstab has no line for /boot,
-# into the associative array named $2 as fstab_esp reads it: the ESP that
-# the machine booted from, else the one at /boot in the current root's
-# fstab. The restored system then boots with what systemd mounts at /boot.
-# Fails when that may not be the ESP or the restored system would lack a
-# mount point of the current root's fstab.
-fallback_esp() {
-    local snap=$1/etc/fstab cur=$RB_WORK/top/$RB_ROOT/etc/fstab file name dir target uuid missing=
-    local -n fallback_=$2
-    local -A at have=()
-    for file in "$snap" "$cur"; do
-        name="the snapshot's"
-        [[ $file != "$cur" ]] || name="the current root's"
-        for dir in /efi /boot/efi; do
-            if fstab_esp "$file" at "$dir"; then
-                err "$name /etc/fstab mounts the ESP (vfat) at $dir:" \
-                    "a rollback to a snapshot without a /boot line needs it at /boot"
-                return 1
-            fi
-        done
-    done
-    if ! fstab_esp "$cur" at && [[ -n ${at[FSTYPE]-} ]]; then
-        err "the current root's /etc/fstab mounts no ESP (vfat) at /boot:" \
-            "a rollback to a snapshot without a /boot line needs it there"
-        return 1
-    fi
-    if [[ -n $(find "$1/boot" -mindepth 1 -print -quit 2>/dev/null) ]]; then
-        err "the snapshot's /boot directory is not empty: its ESP is elsewhere"
-        return 1
-    fi
-    while IFS= read -r target; do
-        have["$target"]=1
-    done < <(fstab_targets "$snap")
-    while IFS= read -r target; do
-        [[ $target == /boot || -n ${have["$target"]-} ]] || missing+=${missing:+, }$target
-    done < <(fstab_targets "$cur")
-    if [[ -n $missing ]]; then
-        err "the snapshot's /etc/fstab mounts nothing at $missing:" \
-            "the restored system would start without what the current root mounts there"
-        return 1
-    fi
-    if uuid=$(loader_partuuid); then
-        fallback_=(["SOURCE"]=PARTUUID=$uuid)
-        msg "the snapshot's /etc/fstab mounts nothing at /boot: using the ESP PARTUUID=$uuid" \
-            "that the machine booted from"
-    elif fstab_esp "$cur" fallback_; then
-        msg "the snapshot's /etc/fstab mounts nothing at /boot: using the ESP ${fallback_[SOURCE]-}" \
-            "of the current root's /etc/fstab"
-    else
-        err "the snapshot's /etc/fstab mounts no ESP (vfat) at /boot"
-        return 1
-    fi
-}
-
-# True when the disk of the ESP mounted at $1 has no XBOOTLDR partition,
-# which systemd mounts at /boot in place of the ESP. Says why when it has
-# one or its partitions cannot be read.
-no_xbootldr() {
-    local source disk types
-    if ! source=$(findmnt -nvo SOURCE --mountpoint "$1") ||
-        ! disk=$(lsblk -ndpo PKNAME -- "$source") || [[ -z $disk ]] ||
-        ! types=$(lsblk -nro PARTTYPE -- "$disk"); then
-        err "the partitions of the disk of the ESP cannot be read"
-        return 1
-    fi
-    if grep -qixF bc13c2ff-59e6-4262-a352-b275fd6f7172 <<< "$types"; then
-        err "the disk $disk has an XBOOTLDR partition, which systemd mounts at /boot:" \
-            "a rollback to a snapshot without a /boot line needs the ESP there"
-        return 1
-    fi
-}
-
 # Mount the ESP at $RB_WORK/esp with the options of its fstab line and rw
 # last: an ESP that the system mounts read-only can still be written. The
-# ESP is the one at /boot in the /etc/fstab of the system tree $1. When that
-# has no line for /boot, it is the one of fallback_esp on a disk without an
-# XBOOTLDR partition. Fails when it cannot: the rollback would replace the
-# root and keep the old boot files.
+# ESP is the one at /boot in the /etc/fstab of the system tree $1. Fails when
+# it cannot: the rollback would replace the root and keep the old boot files.
 mount_esp() {
-    local esp=$RB_WORK/esp fallback=
+    local esp=$RB_WORK/esp
     local -A fs
     if ! fstab_esp "$1/etc/fstab" fs; then
-        if [[ -n ${fs[FSTYPE]-} ]]; then
-            err "the snapshot's /etc/fstab mounts no ESP (vfat) at /boot"
-            return 1
-        fi
-        fallback_esp "$1" fs || return 1
-        fallback=1
+        err "the snapshot's /etc/fstab mounts no ESP (vfat) at /boot, as in snapshots taken during" \
+            "the installation: it cannot be rolled back to"
+        return 1
     fi
     if ! mkdir "$esp" || ! mount -t vfat -o "${fs[OPTIONS]:+${fs[OPTIONS]},}rw" "${fs[SOURCE]-}" "$esp"; then
         err "mounting the ESP ${fs[SOURCE]-} failed"
-        return 1
-    fi
-    if [[ -n $fallback ]] && ! no_xbootldr "$esp"; then
         return 1
     fi
     if ! touch "$esp/.$PKGNAME-write-test" 2>/dev/null || ! rm -f "$esp/.$PKGNAME-write-test"; then
@@ -408,13 +303,6 @@ changed_boot_files() {
     done < <(boot_dir_files "$boot")
 }
 
-# True when the file $1 of boot_files is a PE file, which Secure Boot
-# verifies and sbctl signs: a kernel or a UKI, no initramfs image
-is_pe_boot_file() {
-    local name=${1##*/} LC_ALL=C
-    [[ $name == vmlinuz || $name == vmlinuz-?* || ${name,,} == *.efi ]]
-}
-
 # Install the kernels with the versions $2... in the system root $1 as its
 # mkinitcpio pacman hook does after a kernel update: each kernel copied to
 # its preset's path, the preset's images built
@@ -427,8 +315,8 @@ mkinitcpio_install() {
 
 # Mount the subvolume $1 (a path from the top level) read-only at
 # $RB_WORK/$2 for the programs of its system, with the API file systems and
-# its /var as an overlay in memory: sbctl updates its database when it signs
-# a file listed there
+# its /var as an overlay in memory: the post hooks of its mkinitcpio, such as
+# sbctl's, write there
 mount_system() {
     local dir=$RB_WORK/$2
     mkdir "$dir" "$dir-var" "$dir-var-work" &&
@@ -438,32 +326,15 @@ mount_system() {
         root_mount_api "$dir"
 }
 
-# The system whose sbctl signs the staged boot files: the snapshot's. When
-# that does not want to sign (no keys) the current root's, mounted at
-# $RB_WORK/cur with the staged /boot. Prints its root directory. Fails when
-# neither wants to sign.
-signing_root() {
-    local cur=$RB_WORK/cur
-    if signing_wanted "$RB_WORK/snap"; then
-        printf '%s\n' "$RB_WORK/snap"
-    elif mount_system "$RB_ROOT" cur && mount --bind "$RB_WORK/snap/boot" "$cur/boot" &&
-        signing_wanted "$cur"; then
-        printf '%s\n' "$cur"
-    else
-        return 1
-    fi
-}
-
 # Build the snapshot's boot files without a change to the ESP: its
 # kernels with its own presets and mkinitcpio, in a chroot of the snapshot
-# whose /boot is an overlay over a copy of the ESP in memory, then its
-# kernels and UKIs signed (signing_root). Afterwards $RB_WORK/install lists
-# the new and changed files. $RB_WORK/remove lists the files to delete.
-# $RB_WORK/old-root-keys exists when the current root's sbctl signed.
-# Returns 2 when mkinitcpio reported errors but each kernel has an image, as
-# after an update of the system that still boots. Its errors are shown last.
+# whose /boot is an overlay over a copy of the ESP in memory. Afterwards
+# $RB_WORK/install lists the new and changed files. $RB_WORK/remove lists
+# the files to delete. Returns 2 when mkinitcpio reported errors but each
+# kernel has an image, as after an update of the system that still boots.
+# Its errors are shown last.
 stage_boot_files() {
-    local w=$RB_WORK snap=$RB_WORK/snap signer kver kind file built
+    local w=$RB_WORK snap=$RB_WORK/snap kver kind file built
     local -a kvers=()
     mount_system "$RB_ROOT/.snapshots/$RB_NUM/snapshot" snap && mount_esp "$snap" || return 1
     if ! mkdir "$w/orig" "$w/upper" "$w/ovl" || ! cp -a "$w/esp/." "$w/orig/"; then
@@ -486,19 +357,11 @@ stage_boot_files() {
             return 1
         fi
     done
-    signer=$(signing_root) || signer=
-    if [[ $signer == "$w/cur" ]]; then
-        : > "$w/old-root-keys"
-    fi
     : > "$w/remove"
     while IFS=$'\t' read -r kind file _; do
         if [[ $kind == remove ]]; then
             msg "$file belongs to no kernel of the snapshot and goes from the ESP"
             printf '%s\n' "$file" >> "$w/remove"
-        elif [[ -n $signer ]] && is_pe_boot_file "$file" &&
-            ! sbctl_in "$signer" sign "/boot/$file" > /dev/null < /dev/null; then
-            err "signing $file failed"
-            return 1
         fi
     done < "$w/files"
     changed_boot_files "$snap" > "$w/install"
@@ -760,11 +623,6 @@ rollback_apply() {
         msg "the previous root is snapshot #$num now ($(old_root_description))"
     else
         err "the previous root stays at $old in the top level of the file system"
-    fi
-    if [[ -e $RB_WORK/old-root-keys ]]; then
-        err "the restored system has no sbctl keys of its own, the boot files are signed with" \
-            "those of the previous root"
-        err "until it has sbctl with these keys, Secure Boot refuses the boot files of its kernel updates"
     fi
     sync -f "$top"
     msg "rolled back to snapshot #$RB_NUM, reboot to start it"

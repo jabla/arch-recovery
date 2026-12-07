@@ -26,7 +26,7 @@ jobs:
       - name: Install the test tools
         run: |
           for i in 1 2 3; do
-            pacman -Syu --noconfirm --needed bats diffutils make shellcheck && exit 0
+            pacman -Syu --noconfirm --needed bats diffutils jq make shellcheck && exit 0
             if [ "$i" -lt 3 ]; then
               echo "::warning::pacman failed (attempt $i of 3), retrying in 30 s"
               sleep 30

@@ -3,7 +3,7 @@
 load helpers
 load sysroot
 
-# The recovery's command line on ai45-snappac-used, as its addon sets it
+# The recovery's command line on ai45-snappac-used
 RECOVERY_CMDLINE='quiet root=UUID=30e7e149-cea8-4c50-af97-71b88f62c801 rootflags=subvol=/@ vconsole.keymap=us'
 
 setup() {
@@ -32,11 +32,12 @@ fake_pkglib() {
 }
 
 # What booting snapshot $1 reads besides its kernel: the API mount points,
-# /etc/kernel/cmdline and /etc/fstab of ai45-snappac-used
+# /etc/kernel/cmdline and /etc/fstab of ai45-snappac-used, mkinitcpio 42.2
+# in its pacman database
 fake_snapshot_tree() {
     local dir
     dir=$(snapshot_dir "$1")
-    mkdir -p "$dir"/{proc,sys,dev,run,tmp,etc/kernel}
+    mkdir -p "$dir"/{proc,sys,dev,run,tmp,etc/kernel,var/lib/pacman/local/mkinitcpio-42.2-1}
     cp "$FIXTURES/ai45-snappac-used/etc-kernel-cmdline.txt" "$dir/etc/kernel/cmdline"
     cp "$FIXTURES/ai45-snappac-used/etc-fstab.txt" "$dir/etc/fstab"
 }
@@ -86,8 +87,7 @@ findmnt() {
 
 # root_run of the tests, defined after the library: the command runs in the
 # root's directory, where chroot starts it, so relative paths are the same.
-# mkinitcpio and lsinitcpio are fakes. mount --version prints
-# $FAKE/mount-version (default util-linux 2.42.4).
+# mkinitcpio and lsinitcpio are fakes.
 # shellcheck disable=SC2329 # called by the library
 fake_root_run() {
     root_run() {
@@ -95,11 +95,6 @@ fake_root_run() {
         shift
         case $1 in
             mkinitcpio) fake_mkinitcpio "$root" "${@:2}" ;;
-            mount)
-                [[ $2 == --version ]] || return 1
-                cat "$FAKE/mount-version" 2>/dev/null ||
-                    cat "$FIXTURES/container/mount-version-2.42.4.txt"
-                ;;
             lsinitcpio)
                 printf 'lsinitcpio %s\n' "${*:2}" >> "$CALLS"
                 printf '%s\n' init usr/lib/modules/7.3.6-arch1-2/kernel/fs/overlayfs/overlay.ko.zst
@@ -110,24 +105,13 @@ fake_root_run() {
     }
 }
 
-# mkinitcpio: logs its arguments, prints the help in $FAKE/mkinitcpio-help
-# (default 42.2's) and refuses --nopost when that help lacks it, as 39.2
-# does. A build logs the hook directory it gets, writes an image to -g
-# unless $FAKE/no-image exists, reports an error of the system's
-# configuration when $FAKE/config-error exists.
+# mkinitcpio: logs its arguments and the hook directory it gets, writes an
+# image to -g unless $FAKE/no-image exists, reports an error of the
+# system's configuration when $FAKE/config-error exists.
 fake_mkinitcpio() {
-    local root=$1 image='' help=$FIXTURES/container/mkinitcpio-help-42.2.txt
+    local root=$1 image=''
     shift
     printf 'mkinitcpio %s\n' "$*" >> "$CALLS"
-    [[ ! -f $FAKE/mkinitcpio-help ]] || help=$FAKE/mkinitcpio-help
-    if [[ $1 == --help ]]; then
-        cat "$help"
-        return
-    fi
-    if [[ $* == *--nopost* ]] && ! grep -q -- --nopost "$help"; then
-        cat "$FIXTURES/container/mkinitcpio-39.2-nopost.txt" >&2
-        return 1
-    fi
     (cd "$root/run/arch-recovery/initcpio" && find . | sort) > "$FAKE/hookdir"
     while (( $# )); do
         [[ $1 != -g ]] || image=$2
@@ -213,6 +197,8 @@ sleep() {
     dir=$(snapshot_dir 5)
     rm "$dir/etc/kernel/cmdline"
     [ "$(snapshot_params "$dir")" = "$RECOVERY_CMDLINE" ]
+    run ! uki_params "$dir"
+    [ -z "$output" ]
 }
 
 @test "snapshot_cmdline: the snapshot's parameters with the recovery's root, read-only" {
@@ -230,7 +216,7 @@ sleep() {
 @test "snapshot_cmdline: the snapshot's own LUKS parameters stay, the recovery's are not added" {
     local recovery
     fake_system ai45-luks
-    recovery="quiet $(recovery_cmdline)"
+    recovery=$(recovery_cmdline)
     [[ $recovery == *' rd.luks.name='* ]]
     run snapshot_cmdline "$(cat "$FIXTURES/ai45-luks/etc-kernel-cmdline.txt")" "$recovery" \
         /@/.snapshots/2/snapshot
@@ -240,7 +226,7 @@ sleep() {
 @test "snapshot_cmdline: a snapshot without LUKS parameters gets the recovery's" {
     local recovery
     fake_system ai45-luks
-    recovery="quiet $(recovery_cmdline)"
+    recovery=$(recovery_cmdline)
     run snapshot_cmdline 'zswap.enabled=0 rw' "$recovery" /@/.snapshots/2/snapshot
     [[ $output == 'zswap.enabled=0 root=UUID=d77043ba-65d8-4704-b66b-98dbf8731e00 cryptdevice=UUID='*':root rd.luks.name='*'=root rootflags=subvol=/@/.snapshots/2/snapshot ro noresume' ]]
 }
@@ -272,20 +258,6 @@ sleep() {
     [ "$status" -eq 1 ]
     run cmdline_snapshot 'rootflags=subvol=/@/.snapshots/x/snapshot'
     [ "$status" -eq 1 ]
-}
-
-@test "esp_options: ro=vfs from util-linux 2.41, else the ESP stays unmounted" {
-    local root
-    root=$(snapshot_dir 5)
-    [ "$(esp_options "$root")" = ro=vfs,nofail ]
-    cp "$FIXTURES/container/mount-version-2.40.4.txt" "$FAKE/mount-version"
-    [ "$(esp_options "$root")" = noauto ]
-    echo 'mount from util-linux 2.41 (libmount 2.41.0: btrfs)' > "$FAKE/mount-version"
-    [ "$(esp_options "$root")" = ro=vfs,nofail ]
-    echo 'mount from util-linux 3.0 (libmount 3.0: btrfs)' > "$FAKE/mount-version"
-    [ "$(esp_options "$root")" = ro=vfs,nofail ]
-    : > "$FAKE/mount-version"
-    [ "$(esp_options "$root")" = noauto ]
 }
 
 @test "overlay_fstab: the ESP read-only for the mount, writable for a rollback" {
@@ -337,12 +309,6 @@ EOF
     [[ $(rollback_script) == *" $OVERLAY_LIB/rollback"* ]]
 }
 
-@test "overlay_upper: with util-linux before 2.41 the ESP stays unmounted, a rollback can mount it" {
-    cp "$FIXTURES/container/mount-version-2.40.4.txt" "$FAKE/mount-version"
-    overlay_upper "$(snapshot_dir 5)" "$FAKE/upper"
-    [ "$(grep '/boot' "$FAKE/upper/etc/fstab")" = 'UUID=FFB9-027A /boot vfat rw,relatime,fmask=0177,dmask=0077,codepage=437,iocharset=ascii,shortname=mixed,utf8,errors=remount-ro,noauto 0 2' ]
-}
-
 @test "overlay_upper: no fstab without one in the snapshot, no rollback without the entry point" {
     rm "$(snapshot_dir 5)/etc/fstab"
     overlay_upper "$(snapshot_dir 5)" "$FAKE/upper"
@@ -366,14 +332,6 @@ EOF
     grep -qx ./arch-recovery/overlay/etc/fstab "$FAKE/hookdir"
     cmp "$root/run/arch-recovery/initcpio/install/arch-recovery-overlay" \
         "$REPO/initcpio/install/arch-recovery-overlay"
-}
-
-@test "build_initramfs: a snapshot's mkinitcpio before 40 builds without --nopost" {
-    cp "$FIXTURES/container/mkinitcpio-help-39.2.txt" "$FAKE/mkinitcpio-help"
-    run build_initramfs "$(snapshot_dir 5)" 7.3.6-arch1-2
-    [ "$status" -eq 0 ]
-    called '^mkinitcpio -k 7.3.6-arch1-2 -g /run/arch-recovery/initramfs.img -A arch-recovery-overlay -D /run/arch-recovery/initcpio -D /usr/lib/initcpio$'
-    run ! called '^mkinitcpio .*--nopost'
 }
 
 @test "build_initramfs: the system's /etc/initcpio before mkinitcpio's own hooks" {
@@ -408,14 +366,21 @@ EOF
     [ "$(build_errors "$(seq 1 30)")" = "$(seq 21 30)" ]
 }
 
-@test "build_errors: mkinitcpio's own error without ERROR, not only ours" {
+@test "build_errors: our lines beside mkinitcpio's ERROR lines" {
     local out
-    out="$(cat "$FIXTURES/container/mkinitcpio-39.2-nopost.txt")"$'\n''arch-recovery: mkinitcpio wrote no initramfs'
-    [ "$(build_errors "$out")" = "$out" ]
-    # With ERROR lines: those and ours
     out=$(printf '%s\n' '==> Starting build' "==> ERROR: module not found: 'x'" \
         'arch-recovery: the initramfs lacks the overlay hook')
     [ "$(build_errors "$out")" = "$(sed 1d <<< "$out")" ]
+}
+
+@test "mkinitcpio_version: from the snapshot's pacman database, not of mkinitcpio-busybox" {
+    local dir
+    dir=$(snapshot_dir 5)
+    mkdir "$dir/var/lib/pacman/local/mkinitcpio-busybox-1.36.1-1"
+    [ "$(mkinitcpio_version "$dir")" = 42.2-1 ]
+    rm -r "$dir/var/lib/pacman/local/mkinitcpio-42.2-1"
+    run ! mkinitcpio_version "$dir"
+    [ -z "$output" ]
 }
 
 @test "boot_snapshot: kexec of its kernel with its initramfs and command line" {
@@ -485,6 +450,21 @@ EOF
     called '^fzf .*--header=The kexec reboot failed'
     called '^fzf-text Failed to start kexec.target: Unit kexec.target not found\.$'
     run ! called '^sleep'
+}
+
+@test "boot_snapshot: a snapshot with mkinitcpio before 42 is refused before anything is mounted" {
+    local db
+    db=$(snapshot_dir 5)/var/lib/pacman/local
+    mv "$db/mkinitcpio-42.2-1" "$db/mkinitcpio-41.1-1"
+    run boot_snapshot 5 7.3.6-arch1-2
+    [ "$status" -eq 1 ]
+    called '^fzf .*--header=Snapshot #5 cannot be booted'
+    called '^fzf-text Booting it needs mkinitcpio 42 or newer\. It has 41\.1-1\.$'
+    run ! called '^(mount|mkinitcpio|kexec)'
+    rm -r "$db"
+    run boot_snapshot 5 7.3.6-arch1-2
+    [ "$status" -eq 1 ]
+    called '^fzf-text .* It has none\.$'
 }
 
 @test "boot_snapshot: a subvolume path rootflags= cannot hold is shown before anything is mounted" {

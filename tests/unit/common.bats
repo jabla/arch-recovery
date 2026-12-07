@@ -75,3 +75,8 @@ setup() {
     mkdir -p "$SYS_EFI"
     is_uefi
 }
+
+@test "is_subvolume: a plain directory is none" {
+    mkdir "$FAKE/dir"
+    run ! is_subvolume "$FAKE/dir"
+}

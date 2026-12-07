@@ -63,7 +63,7 @@ unsourced_functions() {
 @test "the man page describes each command of arch-recovery" {
     local cmd
     local -a cmds
-    mapfile -t cmds < <(sed -n '/^main() {/,/^}/p' "$REPO/lib/host.sh" |
+    mapfile -t cmds < <(sed -n '/^main() {/,/^    esac/p' "$REPO/lib/host.sh" |
         sed -nE 's/^ +([a-z-][^)]*)\).*/\1/p' | tr -d ' ' | tr '|' '\n')
     (( ${#cmds[@]} > 3 ))
     for cmd in "${cmds[@]}"; do

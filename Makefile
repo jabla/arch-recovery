@@ -22,7 +22,7 @@ $(MAN): $(MAN).scd
 install: $(MAN)
 	install -Dm755 bin/arch-recovery -t '$(DESTDIR)/usr/bin'
 	install -Dm644 lib/*.sh -t '$(DESTDIR)$(LIB)/lib'
-	install -Dm644 initcpio/mkinitcpio.conf initcpio/cmdline -t '$(DESTDIR)$(LIB)/initcpio'
+	install -Dm644 initcpio/mkinitcpio.conf -t '$(DESTDIR)$(LIB)/initcpio'
 	install -Dm644 initcpio/install/* -t '$(DESTDIR)$(LIB)/initcpio/install'
 	install -Dm644 initcpio/hooks/* -t '$(DESTDIR)$(LIB)/initcpio/hooks'
 	cp -dR --preserve=mode image '$(DESTDIR)$(LIB)/'

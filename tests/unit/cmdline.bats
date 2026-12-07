@@ -8,31 +8,31 @@ setup() {
 
 @test "recovery_cmdline: Btrfs root (ai45-snapper)" {
     fake_system ai45-snapper
-    [ "$(recovery_cmdline)" = "root=UUID=30e7e149-cea8-4c50-af97-71b88f62c801 rootflags=subvol=/@ vconsole.keymap=us" ]
+    [ "$(recovery_cmdline)" = "quiet root=UUID=30e7e149-cea8-4c50-af97-71b88f62c801 rootflags=subvol=/@ vconsole.keymap=us" ]
 }
 
 @test "recovery_cmdline: Btrfs root on LUKS (ai45-luks)" {
     fake_system ai45-luks
-    [ "$(recovery_cmdline)" = "root=UUID=d77043ba-65d8-4704-b66b-98dbf8731e00 rootflags=subvol=/@ cryptdevice=UUID=ea795cbd-2374-40b6-8c89-eff4a557f799:root rd.luks.name=ea795cbd-2374-40b6-8c89-eff4a557f799=root vconsole.keymap=us" ]
+    [ "$(recovery_cmdline)" = "quiet root=UUID=d77043ba-65d8-4704-b66b-98dbf8731e00 rootflags=subvol=/@ cryptdevice=UUID=ea795cbd-2374-40b6-8c89-eff4a557f799:root rd.luks.name=ea795cbd-2374-40b6-8c89-eff4a557f799=root vconsole.keymap=us" ]
     called '^lsblk -nsP -o NAME,TYPE,FSTYPE,UUID /dev/mapper/root$'
 }
 
 @test "recovery_cmdline: no rootflags for a root that is not Btrfs" {
     fake_system
     echo 'SOURCE="/dev/vda2" UUID="5d0f5a3c-0f4e-4a35-9c58-7f6b2b0d9a11" FSTYPE="ext4" FSROOT="/"' > "$FAKE/findmnt-root"
-    [ "$(recovery_cmdline)" = "root=UUID=5d0f5a3c-0f4e-4a35-9c58-7f6b2b0d9a11 vconsole.keymap=us" ]
+    [ "$(recovery_cmdline)" = "quiet root=UUID=5d0f5a3c-0f4e-4a35-9c58-7f6b2b0d9a11 vconsole.keymap=us" ]
 }
 
 @test "recovery_cmdline: no keymap without vconsole.conf" {
     fake_system
     rm "$VCONSOLE_CONF"
-    [ "$(recovery_cmdline)" = "root=UUID=30e7e149-cea8-4c50-af97-71b88f62c801 rootflags=subvol=/@" ]
+    [ "$(recovery_cmdline)" = "quiet root=UUID=30e7e149-cea8-4c50-af97-71b88f62c801 rootflags=subvol=/@" ]
 }
 
 @test "recovery_cmdline: the device when the root has no UUID" {
     fake_system
     echo 'SOURCE="/dev/vda2" UUID="" FSTYPE="btrfs" FSROOT="/@"' > "$FAKE/findmnt-root"
-    [ "$(recovery_cmdline)" = "root=/dev/vda2 rootflags=subvol=/@ vconsole.keymap=us" ]
+    [ "$(recovery_cmdline)" = "quiet root=/dev/vda2 rootflags=subvol=/@ vconsole.keymap=us" ]
 }
 
 @test "recovery_cmdline: fails without the root mount" {
@@ -61,7 +61,7 @@ setup() {
     [ "$(cmdline_value "$luks" root)" = UUID=d77043ba-65d8-4704-b66b-98dbf8731e00 ]
     [ "$(cmdline_value "$luks" rootflags)" = subvol=/@ ]
     [ "$(cmdline_value "$luks" rd.luks.name)" = ea795cbd-2374-40b6-8c89-eff4a557f799=root ]
-    # The addon comes after an edited line of systemd-boot
+    # A later value wins, as for the kernel
     [ "$(cmdline_value "root=/dev/sda2 quiet $luks" root)" = UUID=d77043ba-65d8-4704-b66b-98dbf8731e00 ]
 }
 

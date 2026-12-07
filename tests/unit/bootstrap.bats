@@ -72,7 +72,7 @@ kmscon() {
     [ -z "$(failed_unlocks)" ]
 }
 
-@test "mount_sysroot: the addon's root read-only at /sysroot with its subvolume" {
+@test "mount_sysroot: the image's root read-only at /sysroot with its subvolume" {
     local base uuid
     for base in ai45-luks ai45-snapper; do
         : > "$CALLS"
@@ -109,7 +109,7 @@ kmscon() {
     grep -q 'names no root file system' "$KMSG"
 }
 
-@test "mount_sysroot: a root= form other than the addon's is named" {
+@test "mount_sysroot: a root= form other than the image's is named" {
     run mount_sysroot "root=LABEL=arch"
     [ "$status" -eq 1 ]
     [ "$output" = 'arch-recovery: unknown root device root=LABEL=arch' ]

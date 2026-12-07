@@ -17,6 +17,10 @@ set -uo pipefail
 . /usr/lib/arch-recovery/lib/inroot.sh
 # shellcheck source=lib/secureboot.sh
 . /usr/lib/arch-recovery/lib/secureboot.sh
+# shellcheck source=lib/boot.sh
+. /usr/lib/arch-recovery/lib/boot.sh
+# shellcheck source=lib/checks.sh
+. /usr/lib/arch-recovery/lib/checks.sh
 # shellcheck source=lib/host.sh
 . /usr/lib/arch-recovery/lib/host.sh
 

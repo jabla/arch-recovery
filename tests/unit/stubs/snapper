@@ -1,0 +1,8 @@
+#!/bin/bash
+# snapper --no-dbus --jsonout list-configs of the fake system: the file
+# $FAKE/snapper-configs. Without it Snapper is not installed: exit status
+# 127, as the shell has for a missing command.
+echo "snapper $*" >> "$CALLS"
+[[ -f $FAKE/snapper-configs ]] || exit 127
+[[ $* == '--no-dbus --jsonout list-configs' ]] || exit 1
+cat "$FAKE/snapper-configs"

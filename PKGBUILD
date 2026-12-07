@@ -3,7 +3,7 @@
 # fetches the git tag v$pkgver with a checksum.
 
 pkgname=arch-recovery
-pkgver=0.1.1
+pkgver=0.2.0
 pkgrel=1
 pkgdesc='Recovery boot entry: boot Btrfs snapshots, roll back to one or chroot into the system'
 arch=(any)
@@ -24,11 +24,12 @@ depends=(
   gawk
   glibc
   grep
+  jq
   kbd
   kexec-tools
   kmod
   kmscon
-  mkinitcpio
+  'mkinitcpio>=42'
   ncurses
   pacman
   pango

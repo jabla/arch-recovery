@@ -1,0 +1,1 @@
+SOURCE="/dev/vda2" FSTYPE="btrfs" FSROOT="/@.snapshots"

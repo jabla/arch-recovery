@@ -1,0 +1,23 @@
+#!/bin/bash
+# stat of the paths that the checks look at, in the fake system: the inode
+# from $FAKE/stat-inodes (lines of stat -c '%n inode %i %F'), the file
+# system type from $FAKE/stat-fstypes (lines of stat -f -c '%n %T'), the
+# device number from $FAKE/stat-devices (lines of stat -L -c '%n %d'). The
+# last line of a path counts. A path without a line does not exist. stat
+# of other files is the real one.
+case ${*: -1} in
+    / | /home | /.snapshots) ;;
+    *) exec /usr/bin/stat "$@" ;;
+esac
+echo "stat $*" >> "$CALLS"
+path=${*: -1}
+case "$*" in
+    "-c %i -- $path") file=$FAKE/stat-inodes field=3 ;;
+    "-f -c %T -- $path") file=$FAKE/stat-fstypes field=2 ;;
+    "-L -c %d -- $path") file=$FAKE/stat-devices field=2 ;;
+    *) exit 1 ;;
+esac
+value=$(awk -v p="$path" -v f="$field" '$1 == p && (f == 2 || $2 == "inode") { v = $f } END { print v }' \
+    "$file" 2>/dev/null)
+[[ -n $value ]] || { echo "stat: cannot statx '$path': No such file or directory" >&2; exit 1; }
+echo "$value"

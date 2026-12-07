@@ -1,6 +1,7 @@
 # Start-up of the recovery: the installed root read-only at $SYSROOT,
 # then the menu in kmscon. The LUKS passphrase is asked before: systemd's
-# cryptsetup generator unlocks the rd.luks.name= device of the addon.
+# cryptsetup generator unlocks the rd.luks.name= device of the image's
+# command line.
 # arch-recovery.service starts after it.
 # shellcheck shell=bash
 

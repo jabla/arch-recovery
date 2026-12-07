@@ -1,0 +1,1 @@
+initrd=\initramfs-linux.img root=PARTUUID=4d857356-c093-4a55-9ee5-cb0684653264 zswap.enabled=0 rootflags=subvol=@ rw rootfstype=btrfs

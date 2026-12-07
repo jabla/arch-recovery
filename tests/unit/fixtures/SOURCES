@@ -3,7 +3,8 @@ with the command given here.
 
 ai45-*: VMs installed by archinstall 4.5 with its defaults and Snapper.
 ai45-snappac-used adds snap-pac and some updates. ai45-luks encrypts the root.
-ai45-plasma has the KDE Plasma profile.
+ai45-plasma has the KDE Plasma profile. ai45-type1 has boot loader entries
+instead of unified kernel images.
 
 ai45-snapper/ and ai45-luks/
   efibootmgr-v.txt         efibootmgr -v
@@ -15,11 +16,31 @@ ai45-snapper/ and ai45-luks/
                            serial console (an extra addon adds console=ttyS0)
 
 ai45-snapper/
+  proc-cmdline.txt                          cat /proc/cmdline (an extra addon adds the
+                                            console= parameters)
   bootctl-print-esp-path-unmounted.stderr   bootctl --print-esp-path, ESP unmounted
-  efivar-LoaderDevicePartUUID.bin           /sys/firmware/efi/efivars/LoaderDevicePartUUID-
-                                            4a67b082-0a4c-41cf-b6c7-440b29bb8c4f (systemd-boot 262)
   kbd-model-map.txt                         /usr/share/systemd/kbd-model-map (systemd 262.2)
   uname-r.txt                               uname -r
+  findmnt-snapshots-own-mount-P.txt         findmnt -nvP -o SOURCE,FSTYPE,FSROOT --mountpoint
+                                            /.snapshots after
+                                            mount -o subvol=@.snapshots /dev/vda2 /.snapshots
+  stat-inodes.txt                           stat -c '%n inode %i %F' / /home /.snapshots
+                                            /var/log /var/cache/pacman/pkg /var/lib/arch-recovery
+  stat-fstypes.txt                          stat -f -c '%n %T' / /home /.snapshots /var/log
+  lsblk-parttypes.txt                       lsblk -nro NAME,PARTTYPE /dev/vda (the ESP's disk)
+  snapper-list-configs.json                 snapper --no-dbus --jsonout list-configs
+  bootctl-preview*.json                     bootctl --esp-path=/boot list --json=short
+                                            --no-pager (systemd 262.2) with the recovery
+                                            image on the ESP, booted from arch-linux.efi:
+    (no suffix)             as installed
+    saved                   "default @saved" in loader.conf
+    loader-conf-garbage     a line "default" without value and a line of binary data
+                            in loader.conf, stderr in the .stderr file
+    default-var-recovery    after bootctl set-default arch-recovery.efi
+    default-var-linux       after bootctl set-default arch-linux.efi
+    oneshot                 after bootctl set-oneshot arch-recovery.efi
+    oneshot-linux           after bootctl set-oneshot arch-linux.efi
+    not-uki                 a text file in place of the image
 
 ai45-luks/
   etc-kernel-cmdline.txt           /etc/kernel/cmdline
@@ -38,6 +59,10 @@ ai45-snappac-used/
   etc-fstab.txt                  /etc/fstab
   etc-kernel-cmdline.txt         /etc/kernel/cmdline
 
+ai45-type1/
+  proc-cmdline.txt   cat /proc/cmdline (no /etc/kernel/cmdline, /usr/lib/kernel/cmdline
+                     or /etc/cmdline.d)
+
 ai45-plasma/ (Wayland session)
   session-environ-plasmashell.txt   environment of plasmashell
   terminals.txt                     command -v of 16 terminals, none installed
@@ -45,19 +70,12 @@ ai45-plasma/ (Wayland session)
 
 container/ (archlinux container)
   lsinitcpio.txt               lsinitcpio of an image built there
-  mkinitcpio-help-42.2.txt     mkinitcpio --help (42.2)
-  mkinitcpio-help-39.2.txt     mkinitcpio --help (39.2 from the Arch Linux Archive,
-                               the last version before 40)
-  mkinitcpio-39.2-nopost.txt   mkinitcpio 39.2 with --nopost: stdout and stderr
-                               (exit status 1, no image)
-  mount-version-2.42.4.txt     mount --version (util-linux 2.42.4)
-  mount-version-2.40.4.txt     mount --version (2.40.4 from the Arch Linux Archive,
-                               the last version before 2.41)
-  bootctl-list-*.json          SYSTEMD_RELAX_ESP_CHECKS=1 bootctl --esp-path=<esp>
-                               --no-variables list --json=short (systemd 262) on an
-                               ESP with the recovery's UKI and loader.conf "timeout 3"
-                               beside:
-    type1           a type #1 entry without sort-key
-    type1-default   the same, named as default in loader.conf
-    type1-sortkey   the same with "sort-key arch"
-    uki             the system's UKI arch-linux.efi (Arch's os-release)
+  bootctl-preview-*.json       SYSTEMD_RELAX_ESP_CHECKS=1 SYSTEMD_RELAX_XBOOTLDR_CHECKS=1
+                               bootctl --esp-path=<esp> --boot-path=<esp> --no-variables
+                               list --json=short --no-pager (systemd 262.2) on
+                               ai45-snapper, <esp> a directory with loader.conf
+                               "timeout 3", a type #1 entry without sort-key and the
+                               recovery image. --boot-path keeps the VM's /boot out of
+                               the list.
+    type1                     no default in loader.conf
+    type1-default             the entry named as default in loader.conf

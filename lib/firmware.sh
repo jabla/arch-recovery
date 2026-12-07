@@ -108,13 +108,20 @@ ensure_firmware_entry() {
     efibootmgr -q --bootorder "${order:+$order,}${nums[0]}"
 }
 
-# Delete the entries of the image on the ESP at $1
-remove_firmware_entries() {
-    local disk partn partuuid list num rc=0
+# Boot numbers of the entries of the image on the ESP at $1, one per line
+firmware_entries() {
+    local disk partn partuuid list
     read -r disk partn partuuid < <(esp_partition "$1") || return 1
     list=$(efibootmgr -v) || return 1
-    while IFS= read -r num; do
+    find_entries "$partuuid" "$(fw_loader)" <<< "$list"
+}
+
+# Delete the entries of the image on the ESP at $1
+remove_firmware_entries() {
+    local nums num rc=0
+    nums=$(firmware_entries "$1") || return 1
+    for num in $nums; do
         efibootmgr -q --bootnum "$num" --delete-bootnum || rc=1
-    done < <(find_entries "$partuuid" "$(fw_loader)" <<< "$list")
+    done
     return "$rc"
 }

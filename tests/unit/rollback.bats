@@ -9,12 +9,7 @@ setup() {
     RUN_DIR=$BATS_TEST_TMPDIR/run
     SYSROOT=$FAKE/sysroot
     mkdir -p "$RUN_DIR" "$SYSROOT"
-    echo '{"installed":false,"setup_mode":false,"secure_boot":false}' > "$FAKE/tree-sbctl-status"
     printf '%s\n' 'SOURCE="/dev/vda2" FSTYPE="btrfs" FSROOT="/@"' > "$FAKE/sysroot-findmnt"
-    echo /dev/vda1 > "$FAKE/esp-source"
-    # The disk of archinstall: the ESP, the root
-    printf '%s\n' '' c12a7328-f81f-11d2-ba4b-00a0c93ec93b 0fc63daf-8483-4772-8e79-3d69d8477de4 \
-        > "$FAKE/parttypes"
     fake_library
     fake_disk
     fake_esp
@@ -137,7 +132,7 @@ begin() {
 }
 
 # mount on the fake disk: the top level becomes a link to $FAKE/top, a
-# subvolume a copy of it, the ESP and a bind mount a link to their source,
+# subvolume a copy of it, the ESP a link to its source,
 # an overlay a copy of its lower directory. $FAKE/mounts lists subvolumes as
 # read-only, overlays as writable (see fake_writable).
 mount() {
@@ -152,7 +147,6 @@ mount() {
         '-o ro,subvol=/'*)
             cp -a -- "$FAKE/top/${2#ro,subvol=/}/." "$target/" && printf 'ro %s\n' "$target" >> "$FAKE/mounts"
             ;;
-        '--bind '*) rm -rf -- "$target" && ln -s "$2" "$target" ;;
         '-t vfat '*)
             if [[ -f $FAKE/esp-mount-fails ]]; then
                 echo "mount: $target: can't find UUID=FFB9-027A." >&2
@@ -220,18 +214,6 @@ findmnt() {
     case "$*" in
         '--fstab '*) /usr/bin/findmnt "$@" ;;
         "-nvP -o SOURCE,FSTYPE,FSROOT --mountpoint $SYSROOT") cat "$FAKE/sysroot-findmnt" ;;
-        "-nvo SOURCE --mountpoint $RB_WORK/esp") cat "$FAKE/esp-source" ;;
-        *) return 1 ;;
-    esac
-}
-
-# lsblk of the fake disk /dev/vda: the ESP's partition is on it, its
-# partition types are in $FAKE/parttypes
-lsblk() {
-    printf 'lsblk %s\n' "$*" >> "$CALLS"
-    case "$*" in
-        "-ndpo PKNAME -- $(cat "$FAKE/esp-source")") echo /dev/vda ;;
-        '-nro PARTTYPE -- /dev/vda') cat "$FAKE/parttypes" ;;
         *) return 1 ;;
     esac
 }
@@ -315,12 +297,9 @@ list_nested() {
 
 # chroot into a fake system tree, logged as chroot on one line: mkinitcpio's
 # pacman hook copies each kernel to /boot and writes a UKI "uki <version>".
-# lsinitcpio reads such files. sbctl answers from $FAKE/sbctl-status-<name
-# of the root directory> (else $FAKE/tree-sbctl-status) and signs with a
-# line. As sbctl 0.18 it updates its database when it signs a file listed
-# there. It fails on an initramfs image, which is no PE file. bash runs with
-# a clean environment, its arguments below /etc are below the root. It is
-# missing when $FAKE/tree-bash-missing exists.
+# lsinitcpio reads such files. bash runs with a clean environment, its
+# arguments below /etc are below the root. It is missing when
+# $FAKE/tree-bash-missing exists.
 fake_chroot() {
     local root=$1 arg
     local -a args=()
@@ -340,27 +319,6 @@ fake_chroot() {
             ;;
         /usr/share/libalpm/scripts/mkinitcpio) [[ $2 == install ]] && fake_mkinitcpio_hook "$root" ;;
         lsinitcpio) fake_lsinitcpio "$root$2" ;;
-        sbctl)
-            case $2 in
-                status) cat "$FAKE/sbctl-status-${root##*/}" 2>/dev/null || cat "$FAKE/tree-sbctl-status" ;;
-                sign)
-                    if [[ -f $FAKE/sign-fails ]]; then
-                        return 1
-                    fi
-                    if [[ $(head -c 9 "$root$3") == initramfs ]]; then
-                        echo 'failed reading PE file: EOF' >&2
-                        return 1
-                    fi
-                    echo signed >> "$root$3"
-                    if grep -qF "\"$3\"" "$root/var/lib/sbctl/files.json" 2>/dev/null &&
-                        ! fake_writable "$root/var/lib/sbctl"; then
-                        echo 'open /var/lib/sbctl/files.json: read-only file system' >&2
-                        return 1
-                    fi
-                    ;;
-                *) return 1 ;;
-            esac
-            ;;
         *) return 127 ;;
     esac
 }
@@ -463,12 +421,6 @@ fzf() {
     sysroot_fzf "$@"
 }
 
-@test "is_subvolume: a plain directory is none" {
-    unset -f is_subvolume
-    . "$REPO/lib/rollback.sh"
-    run ! is_subvolume "$FAKE/top/@"
-}
-
 @test "rollback_begin: the top level read-only in a tmpfs working directory" {
     rollback_begin /dev/vda2
     [[ $RB_WORK == "$RUN_DIR/arch-recovery-rollback."* ]]
@@ -521,6 +473,22 @@ fzf() {
     [ "$status" -eq 1 ]
 }
 
+@test "rollback_target: with Secure Boot on, a snapshot without sbctl keys stops it" {
+    local var=$SYS_EFI/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c
+    mkdir -p "$SYS_EFI/efivars"
+    printf '\6\0\0\0\1' > "$var"
+    rollback_begin /dev/vda2
+    run rollback_target @ 4
+    [ "$status" -eq 1 ]
+    [ "$output" = "arch-recovery: Secure Boot is on but snapshot #4 has no sbctl keys to sign its boot files: turn Secure Boot off in the firmware's setup before the rollback" ]
+    # The snapshot's mkinitcpio signs with its keys
+    mkdir -p "$FAKE/top/@/.snapshots/4/snapshot/var/lib/sbctl/keys"
+    rollback_target @ 4
+    # Secure Boot off
+    printf '\6\0\0\0\0' > "$var"
+    rollback_target @ 5
+}
+
 @test "lacks_package: a snapshot without this package in its pacman database" {
     local s=$FAKE/top/@/.snapshots
     lacks_package "$s/4/snapshot"
@@ -537,7 +505,7 @@ fzf() {
     begin 5
     run rollback_summary
     [ "$status" -eq 0 ]
-    [ "${lines[0]}" = 'Snapshot: #5, 2026-12-01 21:59' ]
+    [ "${lines[0]}" = 'Snapshot: #5, 2026-12-01 21:59 UTC' ]
     [ "${lines[1]}" = 'Path: @/.snapshots/5/snapshot' ]
     [ "${lines[2]}" = 'Description: linux openssl openssl-3' ]
     [ "${lines[3]}" = 'Kernels: linux 7.3.6-arch1-2' ]
@@ -545,12 +513,10 @@ fzf() {
     [[ $output != *lacks* ]]
 }
 
-@test "rollback_summary: the date in the root's time zone, a warning when the package is missing" {
-    cp /usr/share/zoneinfo/Europe/Berlin "$FAKE/top/@/etc/zone"
-    ln -s zone "$FAKE/top/@/etc/localtime"
+@test "rollback_summary: a warning when the package is missing" {
     begin 4
     run rollback_summary
-    [ "${lines[0]}" = 'Snapshot: #4, 2026-12-01 22:59' ]
+    [ "${lines[0]}" = 'Snapshot: #4, 2026-12-01 21:59 UTC' ]
     [ "${lines[2]}" = 'Description: pacman -Syu' ]
     [ "${lines[5]}" = 'The snapshot lacks the arch-recovery package. Install it again after the rollback, else updates no longer reach the recovery.' ]
 }
@@ -586,139 +552,25 @@ fzf() {
     run mount_esp "$tree"
     [ "$status" -eq 1 ]
     [[ $output == *"mounting the ESP UUID=FFB9-027A failed" ]]
-    # A /boot that is no ESP stops it, also with the ESP that the machine booted from
-    fake_loader_esp
+    # A /boot that is no ESP
     sed -i 's|^UUID=FFB9-027A\([[:space:]]*/boot[[:space:]]*\)vfat|UUID=FFB9-027A\1ext4|' "$tree/etc/fstab"
     grep -qE '[[:space:]]/boot[[:space:]]+ext4' "$tree/etc/fstab"
     run mount_esp "$tree"
     [ "$status" -eq 1 ]
-    [ "$output" = "arch-recovery: the snapshot's /etc/fstab mounts no ESP (vfat) at /boot" ]
+    [ "$output" = "arch-recovery: the snapshot's /etc/fstab mounts no ESP (vfat) at /boot, as in snapshots taken during the installation: it cannot be rolled back to" ]
 }
 
-# The EFI variable in which systemd-boot names the ESP it started from,
-# recorded in the fixture VM ai45-snapper
-fake_loader_esp() {
-    mkdir -p "$SYS_EFI/efivars"
-    cp "$FIXTURES/ai45-snapper/efivar-LoaderDevicePartUUID.bin" \
-        "$SYS_EFI/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f"
-}
-
-@test "mount_esp: without a /boot line in the snapshot's fstab, the ESP that the machine booted from" {
-    local tree=$FAKE/top/@/.snapshots/4/snapshot
-    sed -i '/[[:space:]]\/boot[[:space:]]/d' "$tree/etc/fstab"
-    fake_loader_esp
+@test "mount_esp: a snapshot without a /boot line stops before the build" {
+    local before
+    sed -i '/[[:space:]]\/boot[[:space:]]/d' "$FAKE/top/@/.snapshots/4/snapshot/etc/fstab"
+    before=$(manifest)
     begin 4
-    run mount_esp "$tree"
-    [ "$status" -eq 0 ]
-    called "^mount -t vfat -o rw PARTUUID=a329698d-7f43-42b6-b6cd-86cfaf5b1f50 $RB_WORK/esp\$"
-    [ "$output" = "arch-recovery: the snapshot's /etc/fstab mounts nothing at /boot: using the ESP PARTUUID=a329698d-7f43-42b6-b6cd-86cfaf5b1f50 that the machine booted from" ]
-    # Not writable: stops as with the fstab's ESP
-    rollback_end
-    touch "$FAKE/esp-ro"
-    begin 4
-    run mount_esp "$tree"
+    run rollback_stage
     [ "$status" -eq 1 ]
-    [ "${lines[-1]}" = "arch-recovery: the ESP PARTUUID=a329698d-7f43-42b6-b6cd-86cfaf5b1f50 is not writable" ]
-}
-
-@test "mount_esp: without a /boot line in the snapshot's fstab or the boot loader's word, the ESP of the current root's fstab" {
-    local tree=$FAKE/top/@/.snapshots/4/snapshot
-    sed -i '/[[:space:]]\/boot[[:space:]]/d' "$tree/etc/fstab"
-    sed -i 's/[[:space:]]rw,relatime,fmask/ ro,relatime,fmask/' "$FAKE/top/@/etc/fstab"
-    begin 4
-    run mount_esp "$tree"
-    [ "$status" -eq 0 ]
-    called "^mount -t vfat -o ro,relatime,.*,errors=remount-ro,rw UUID=FFB9-027A $RB_WORK/esp\$"
-    [ "$output" = "arch-recovery: the snapshot's /etc/fstab mounts nothing at /boot: using the ESP UUID=FFB9-027A of the current root's /etc/fstab" ]
-    # Nowhere
-    rollback_end
-    sed -i '/[[:space:]]\/boot[[:space:]]/d' "$FAKE/top/@/etc/fstab"
-    : > "$CALLS"
-    begin 4
-    run mount_esp "$tree"
-    [ "$status" -eq 1 ]
-    [ "$output" = "arch-recovery: the snapshot's /etc/fstab mounts no ESP (vfat) at /boot" ]
-    run ! called '^mount -t vfat'
-}
-
-@test "mount_esp: without a /boot line in the snapshot's fstab, stops when the ESP may be elsewhere" {
-    local tree=$FAKE/top/@/.snapshots/4/snapshot cur=$FAKE/top/@/etc/fstab dir
-    local need='a rollback to a snapshot without a /boot line needs it'
-    cp "$cur" "$FAKE/fstab"
-    fake_loader_esp
-    begin 4
-    for dir in /efi /boot/efi; do
-        # In the snapshot's fstab (GRUB's place is /boot/efi)
-        sed "s|[[:space:]]/boot[[:space:]]| $dir |" "$FAKE/fstab" > "$tree/etc/fstab"
-        run mount_esp "$tree"
-        [ "$status" -eq 1 ]
-        [ "$output" = "arch-recovery: the snapshot's /etc/fstab mounts the ESP (vfat) at $dir: $need at /boot" ]
-        # In the current root's
-        sed '/[[:space:]]\/boot[[:space:]]/d' "$FAKE/fstab" > "$tree/etc/fstab"
-        sed "s|[[:space:]]/boot[[:space:]]| $dir |" "$FAKE/fstab" > "$cur"
-        run mount_esp "$tree"
-        [ "$status" -eq 1 ]
-        [ "$output" = "arch-recovery: the current root's /etc/fstab mounts the ESP (vfat) at $dir: $need at /boot" ]
-        cp "$FAKE/fstab" "$cur"
-    done
-    # A /boot in the current root's fstab that is no ESP
-    sed 's|\(/boot[[:space:]]*\)vfat|\1ext4|' "$FAKE/fstab" > "$cur"
-    run mount_esp "$tree"
-    [ "$status" -eq 1 ]
-    [ "$output" = "arch-recovery: the current root's /etc/fstab mounts no ESP (vfat) at /boot: $need there" ]
-    cp "$FAKE/fstab" "$cur"
-    # The snapshot's kernels in its own /boot, where systemd mounts no ESP
-    echo 'kernel 7.3.6-arch1-1' > "$tree/boot/vmlinuz-linux"
-    run mount_esp "$tree"
-    [ "$status" -eq 1 ]
-    [ "$output" = "arch-recovery: the snapshot's /boot directory is not empty: its ESP is elsewhere" ]
-    run ! called '^mount -t vfat'
-}
-
-@test "mount_esp: without a /boot line in the snapshot's fstab, stops when it lacks a mount point of the current root's" {
-    local tree=$FAKE/top/@/.snapshots/4/snapshot cur=$FAKE/top/@/etc/fstab
-    local stop='the restored system would start without what the current root mounts there'
-    fake_loader_esp
-    # The fstab of the filesystem package, before genfstab
-    printf '%s\n' '# Static information about the filesystems.' '# See fstab(5) for details.' '' \
-        '# <file system> <dir> <type> <options> <dump> <pass>' > "$tree/etc/fstab"
-    # Swap has no mount point
-    echo '/swap/swapfile none swap defaults 0 0' >> "$cur"
-    begin 4
-    run mount_esp "$tree"
-    [ "$status" -eq 1 ]
-    [ "$output" = "arch-recovery: the snapshot's /etc/fstab mounts nothing at /, /home, /var/cache/pacman/pkg, /var/log: $stop" ]
-    # Without /home. A trailing slash names the same mount point.
-    sed -e '/[[:space:]]\/boot[[:space:]]/d' -e '/[[:space:]]\/home[[:space:]]/d' \
-        -e 's|[[:space:]]/var/log[[:space:]]| /var/log/ |' "$cur" > "$tree/etc/fstab"
-    run mount_esp "$tree"
-    [ "$status" -eq 1 ]
-    [ "$output" = "arch-recovery: the snapshot's /etc/fstab mounts nothing at /home: $stop" ]
-    run ! called '^mount -t vfat'
-}
-
-@test "mount_esp: without a /boot line in the snapshot's fstab, an XBOOTLDR partition on the ESP's disk stops it" {
-    local tree=$FAKE/top/@/.snapshots/4/snapshot
-    sed -i '/[[:space:]]\/boot[[:space:]]/d' "$tree/etc/fstab"
-    fake_loader_esp
-    echo bc13c2ff-59e6-4262-a352-b275fd6f7172 >> "$FAKE/parttypes"
-    begin 4
-    run mount_esp "$tree"
-    [ "$status" -eq 1 ]
-    [ "${lines[1]}" = "arch-recovery: the disk /dev/vda has an XBOOTLDR partition, which systemd mounts at /boot: a rollback to a snapshot without a /boot line needs the ESP there" ]
-    # Partitions that cannot be read
-    rollback_end
-    rm "$FAKE/parttypes"
-    begin 4
-    run mount_esp "$tree"
-    [ "$status" -eq 1 ]
-    [ "${lines[-1]}" = "arch-recovery: the partitions of the disk of the ESP cannot be read" ]
-    # The snapshot's own /boot line needs no such check
-    rollback_end
-    begin 4
-    : > "$CALLS"
-    mount_esp "$FAKE/top/@/.snapshots/5/snapshot"
-    run ! called '^lsblk'
+    [ "${lines[1]}" = "arch-recovery: the snapshot's /etc/fstab mounts no ESP (vfat) at /boot, as in snapshots taken during the installation: it cannot be rolled back to" ]
+    [ "${lines[2]}" = "arch-recovery: the rollback stopped, nothing was changed" ]
+    run ! called '^(built|mount -t vfat)'
+    [ "$(manifest)" = "$before" ]
 }
 
 @test "image_kver:the kernel version of an image, read by the tree's lsinitcpio" {
@@ -875,7 +727,7 @@ fake_preset() {
     [[ $output == *$'remove\tEFI/Linux/arch-linux-lts.efi\t6.12.60-1-lts\n'* ]]
 }
 
-@test "boot_files, is_pe_boot_file: names fold case as in the C locale, also in a Turkish one" {
+@test "boot_files: names fold case as in the C locale, also in a Turkish one" {
     local tree=$FAKE/tree cur=$FAKE/top/@ want
     fake_tree "$tree" 7.3.6-arch1-1 linux
     cp -a "$ESP/." "$tree/boot/"
@@ -885,7 +737,6 @@ fake_preset() {
     [[ $want == *$'remove\tEFI/Linux/ARCH-LINUX-LTS.EFI\t6.12.60-1-lts'* ]]
     turkish_locale
     [ "$(boot_files "$tree" "$cur")" = "$want" ]
-    is_pe_boot_file EFI/Linux/ARCH-LINUX-LTS.EFI
 }
 
 @test "boot_files: the recovery's image and addons stay" {
@@ -954,125 +805,57 @@ fake_preset() {
     [ "$(cat "$RB_WORK/install")" = "$(printf '%s\n' EFI/Linux/arch-linux.efi vmlinuz-linux)" ]
     [ "$(cat "$RB_WORK/remove")" = "$(printf '%s\n' EFI/Linux/arch-linux-lts.efi vmlinuz-linux-lts)" ]
     [[ $output == *"EFI/Linux/arch-linux-lts.efi belongs to no kernel of the snapshot and goes from the ESP"* ]]
-    run ! called 'sbctl sign'
 }
 
-@test "stage_boot_files: signs the kept kernels with the snapshot's sbctl when it wants to" {
-    echo '{"installed":true,"setup_mode":false,"secure_boot":true}' > "$FAKE/tree-sbctl-status"
-    # What the fresh /sys shows on a UEFI machine
-    mkdir -p "$FAKE/top/@/.snapshots/4/snapshot/sys/firmware/efi/efivars"
-    begin 4
-    stage_boot_files
-    # sbctl reads Secure Boot's state from the EFI variables
-    (( $(call_line "^mount -t efivarfs .* $RB_WORK/snap/sys/firmware/efi/efivars\$") <
-        $(call_line 'sbctl status') ))
-    called "^chroot $RB_WORK/snap sbctl sign /boot/EFI/Linux/arch-linux.efi\$"
-    called "^chroot $RB_WORK/snap sbctl sign /boot/vmlinuz-linux\$"
-    run ! called 'sbctl sign .*(lts|recovery|other|zen)'
-    [ "$(tail -n 1 "$RB_WORK/snap/boot/EFI/Linux/arch-linux.efi")" = signed ]
-    # The current root's sbctl stays out of it
-    run ! called "$RB_WORK/cur"
-    [ ! -e "$RB_WORK/old-root-keys" ]
-}
-
-@test "stage_boot_files: the UKIs of presets with the deprecated efi_image are signed or removed" {
+@test "stage_boot_files: the UKIs of presets with the deprecated efi_image are removed" {
     local file
-    echo '{"installed":true,"setup_mode":false,"secure_boot":true}' > "$FAKE/tree-sbctl-status"
     for file in "$FAKE"/top/@/etc/mkinitcpio.d/*.preset "$FAKE"/top/@/.snapshots/4/snapshot/etc/mkinitcpio.d/*.preset; do
         sed -i 's/^default_uki=/default_efi_image=/' "$file"
     done
     begin 4
     run stage_boot_files
     [ "$status" -eq 0 ]
-    called "^chroot $RB_WORK/snap sbctl sign /boot/EFI/Linux/arch-linux.efi\$"
     [ "$(cat "$RB_WORK/remove")" = "$(printf '%s\n' EFI/Linux/arch-linux-lts.efi vmlinuz-linux-lts)" ]
 }
 
 @test "stage_boot_files: another installation's files stay as they are, also of the snapshot's kernel version" {
     local before
-    echo '{"installed":true,"setup_mode":false,"secure_boot":true}' > "$FAKE/tree-sbctl-status"
     before=$(foreign_sums)
     begin 5
     run stage_boot_files
     [ "$status" -eq 0 ]
-    [ "$(cat "$RB_WORK/install")" = "$(printf '%s\n' EFI/Linux/arch-linux.efi vmlinuz-linux)" ]
     [ "$(cat "$RB_WORK/remove")" = "$(printf '%s\n' EFI/Linux/arch-linux-lts.efi vmlinuz-linux-lts)" ]
-    run ! called 'sbctl sign .*(other|zen)'
     [ "$(cd "$RB_WORK/snap/boot" && md5sum EFI/Linux/other-linux.efi vmlinuz-linux-zen \
         initramfs-linux-zen.img)" = "$before" ]
 }
 
-@test "is_pe_boot_file: kernels and UKIs, in any case of .efi, no initramfs images" {
-    local file
-    for file in vmlinuz vmlinuz-linux EFI/Linux/arch-linux.efi EFI/Linux/ARCH.EFI; do
-        is_pe_boot_file "$file"
-    done
-    for file in initramfs initramfs-linux.img initramfs-linux-fallback.img vmlinuz-; do
-        run ! is_pe_boot_file "$file"
-    done
-}
-
-@test "stage_boot_files: signs the kernels and UKIs, not an initramfs image of the snapshot's kernel" {
-    echo '{"installed":true,"setup_mode":false,"secure_boot":true}' > "$FAKE/tree-sbctl-status"
+@test "stage_boot_files: an initramfs image of the snapshot's kernel is installed too" {
     touch "$FAKE/mkinitcpio-image"
     begin 4
     run stage_boot_files
     [ "$status" -eq 0 ]
     grep -qxF $'keep\tinitramfs-linux.img\t7.3.6-arch1-1' "$RB_WORK/files"
-    called "^chroot $RB_WORK/snap sbctl sign /boot/EFI/Linux/arch-linux.efi\$"
-    called "^chroot $RB_WORK/snap sbctl sign /boot/vmlinuz-linux\$"
-    run ! called 'sbctl sign .*initramfs'
     [ "$(cat "$RB_WORK/install")" = "$(printf '%s\n' EFI/Linux/arch-linux.efi initramfs-linux.img vmlinuz-linux)" ]
 }
 
-@test "stage_boot_files: the current root's sbctl signs when the snapshot has no keys" {
+@test "stage_boot_files: the snapshot's /var is writable in memory for its post hooks, the snapshot stays" {
     local before
-    echo '{"installed":false,"setup_mode":false,"secure_boot":true}' > "$FAKE/tree-sbctl-status"
-    echo '{"installed":true,"setup_mode":false,"secure_boot":true}' > "$FAKE/sbctl-status-cur"
-    # Its database lists the UKI: it is updated in memory
-    mkdir -p "$FAKE/top/@/var/lib/sbctl"
-    printf '{"%s": {}}\n' /boot/EFI/Linux/arch-linux.efi > "$FAKE/top/@/var/lib/sbctl/files.json"
-    before=$(manifest)
-    begin 4
-    stage_boot_files
-    called "^mount -o ro,subvol=/@ /dev/vda2 $RB_WORK/cur\$"
-    called "^mount --bind $RB_WORK/snap/boot $RB_WORK/cur/boot\$"
-    called "^chroot $RB_WORK/cur sbctl sign /boot/EFI/Linux/arch-linux.efi\$"
-    called "^chroot $RB_WORK/cur sbctl sign /boot/vmlinuz-linux\$"
-    run ! called "^chroot $RB_WORK/snap sbctl sign"
-    [ "$(tail -n 1 "$RB_WORK/snap/boot/EFI/Linux/arch-linux.efi")" = signed ]
-    [ -e "$RB_WORK/old-root-keys" ]
-    [ "$(manifest)" = "$before" ]
-}
-
-@test "stage_boot_files: the snapshot's sbctl updates its database in memory, the snapshot stays" {
-    local before snap=$FAKE/top/@/.snapshots/4/snapshot
-    echo '{"installed":true,"setup_mode":false,"secure_boot":true}' > "$FAKE/tree-sbctl-status"
-    mkdir -p "$snap/var/lib/sbctl"
-    printf '{"%s": {}}\n' /boot/EFI/Linux/arch-linux.efi > "$snap/var/lib/sbctl/files.json"
     before=$(manifest)
     begin 4
     run stage_boot_files
     [ "$status" -eq 0 ]
     called "^mount -t overlay overlay -o lowerdir=$RB_WORK/snap/var,upperdir=$RB_WORK/snap-var,workdir=$RB_WORK/snap-var-work $RB_WORK/snap/var\$"
-    called "^chroot $RB_WORK/snap sbctl sign /boot/EFI/Linux/arch-linux.efi\$"
+    fake_writable "$RB_WORK/snap/var/lib/sbctl"
+    run ! fake_writable "$RB_WORK/snap/etc"
     [ "$(manifest)" = "$before" ]
 }
 
-@test "stage_boot_files: a failed build or signature stops it" {
+@test "stage_boot_files: a failed build stops it" {
     begin 4
     touch "$FAKE/mkinitcpio-fails"
     run stage_boot_files
     [ "$status" -eq 1 ]
     [[ $output == *"Hook 'bogus' cannot be found"*"building the boot files failed" ]]
-    rollback_end
-    rm "$FAKE/mkinitcpio-fails"
-    echo '{"installed":true,"setup_mode":false,"secure_boot":true}' > "$FAKE/tree-sbctl-status"
-    touch "$FAKE/sign-fails"
-    begin 4
-    run stage_boot_files
-    [ "$status" -eq 1 ]
-    [[ $output == *"signing EFI/Linux/arch-linux.efi failed" ]]
 }
 
 @test "stage_boot_files: mkinitcpio's errors after the images are shown last, the user decides" {
@@ -1311,17 +1094,6 @@ fake_preset() {
     called '^btrfs property set -ts .*/top/@/\.snapshots/6/snapshot ro true$'
     [ "$(cd "$FAKE" && find top/@home | sort)" = "$home" ]
     [[ $output == *"the previous root is snapshot #6 now (before rollback to #4)"*"rolled back to snapshot #4, reboot to start it" ]]
-    [[ $output != *sbctl* ]]
-}
-
-@test "rollback_apply: says when the restored system has no sbctl keys of its own" {
-    echo '{"installed":false,"setup_mode":false,"secure_boot":true}' > "$FAKE/tree-sbctl-status"
-    echo '{"installed":true,"setup_mode":false,"secure_boot":true}' > "$FAKE/sbctl-status-cur"
-    begin 4
-    run roll_back
-    [ "$status" -eq 0 ]
-    [ "$(tail -n 1 "$ESP/EFI/Linux/arch-linux.efi")" = signed ]
-    [[ $output == *"the restored system has no sbctl keys of its own, the boot files are signed with those of the previous root"*"until it has sbctl with these keys, Secure Boot refuses the boot files of its kernel updates"*"rolled back to snapshot #4, reboot to start it" ]]
 }
 
 @test "rollback_apply: the snapshot's boot files on the ESP, the recovery's and another installation's stay" {

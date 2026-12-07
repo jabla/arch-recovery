@@ -1,8 +1,19 @@
 #!/bin/bash
 # bootctl of the fake system in $FAKE: --print-esp-path prints its ESP when
-# mounted. "list --json=short" of that ESP prints $FAKE/bootctl-list.json.
+# mounted. is-installed says whether its EFI/systemd holds a file. "list
+# --json=short" of the ESP prints $FAKE/bootctl-list.json on stdout and
+# $FAKE/bootctl-list.stderr on stderr with the exit status in
+# $FAKE/bootctl-list.rc (default 0).
 echo "bootctl $*" >> "$CALLS"
 case $* in
+    is-installed)
+        if [[ -f $FAKE/esp-mounted && -n $(ls -A "$FAKE/esp/EFI/systemd" 2>/dev/null) ]]; then
+            echo yes
+        else
+            echo no
+            exit 1
+        fi
+        ;;
     --print-esp-path)
         if [[ -f $FAKE/esp-mounted ]]; then
             echo "$FAKE/esp"
@@ -13,6 +24,8 @@ case $* in
         ;;
     "--esp-path=$FAKE/esp list --json=short --no-pager")
         cat "$FAKE/bootctl-list.json" 2>/dev/null
+        cat "$FAKE/bootctl-list.stderr" >&2 2>/dev/null
+        exit "$(cat "$FAKE/bootctl-list.rc" 2>/dev/null || echo 0)"
         ;;
     *) exit 1 ;;
 esac

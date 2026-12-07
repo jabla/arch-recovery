@@ -6,15 +6,17 @@ PKGNAME=arch-recovery
 PKGLIB=/usr/lib/arch-recovery
 STATE_DIR=/var/lib/arch-recovery
 IMAGE_FILE=arch-recovery.efi
-# The image on the ESP, its cmdline addon and the label of its firmware entry
+# The image on the ESP and the label of its firmware entry
 ESP_IMAGE=EFI/Linux/$IMAGE_FILE
-ESP_ADDON=$ESP_IMAGE.extra.d/root.addon.efi
 LABEL='Arch Linux Recovery'
 
 # System paths, replaced by the tests
 SYS_EFI=/sys/firmware/efi
+# Where the ESP has to be mounted
+ESP_MOUNT=/boot
 MODULES_DIR=/usr/lib/modules
 VCONSOLE_CONF=/etc/vconsole.conf
+FSTAB=/etc/fstab
 # systemd's table of console keymaps and their XKB layouts (localectl's)
 KBD_MODEL_MAP=/usr/share/systemd/kbd-model-map
 KMSG=/dev/kmsg
@@ -86,12 +88,14 @@ in_container() {
     [[ $virt != container-other ]]
 }
 
-in_chroot() {
-    systemd-detect-virt -q --chroot
-}
-
 # A booted snapshot runs on an overlay root but shares the ESP and the
 # firmware entries with the installed system
 booted_snapshot() {
     [[ $(findmnt -no FSTYPE / 2>/dev/null) == overlay ]] && ! in_container
+}
+
+# True when $1 is the root directory of a Btrfs subvolume
+is_subvolume() {
+    [[ $(stat -c %i -- "$1" 2>/dev/null) == 256 &&
+        $(stat -f -c %T -- "$1" 2>/dev/null) == btrfs ]]
 }

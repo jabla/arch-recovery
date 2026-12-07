@@ -3,12 +3,11 @@
 # shellcheck shell=bash
 
 # The root of ai45-snappac-used at $SYSROOT: Snapper snapshots 1-5 with
-# their info.xml and kernels, /etc/fstab and its mount points, local time
-# Europe/Berlin under a zone name the test machine lacks
+# their info.xml and kernels, /etc/fstab and its mount points
 fake_sysroot() {
     local src=$FIXTURES/ai45-snappac-used n line dir
     SYSROOT=$FAKE/sysroot
-    mkdir -p "$SYSROOT"/{etc,boot,home,var/cache/pacman/pkg,var/log,usr/share/zoneinfo/Test}
+    mkdir -p "$SYSROOT"/{etc,boot,home,var/cache/pacman/pkg,var/log}
     for n in 1 2 3 4 5; do
         mkdir -p "$SYSROOT/.snapshots/$n/snapshot"
         cp "$src/snapper-root-$n-info.xml" "$SYSROOT/.snapshots/$n/info.xml"
@@ -20,8 +19,6 @@ fake_sysroot() {
         : > "$dir/vmlinuz"
     done < "$src/snapshots-pkgbase.txt"
     cp "$src/etc-fstab.txt" "$SYSROOT/etc/fstab"
-    cp /usr/share/zoneinfo/Europe/Berlin "$SYSROOT/usr/share/zoneinfo/Test/Zone"
-    ln -s /usr/share/zoneinfo/Test/Zone "$SYSROOT/etc/localtime"
 }
 
 # A kernel $2 of the package $3 in the snapshot $1

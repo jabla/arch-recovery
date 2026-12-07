@@ -1,9 +1,12 @@
 #!/bin/bash
-# findmnt of the fake system in $FAKE
+# findmnt of the fake system in $FAKE. What is mounted at <path> is in the
+# file $FAKE/mountpoints<path>.
 echo "findmnt $*" >> "$CALLS"
 case "$*" in
     "-no FSTYPE /") cat "$FAKE/root-fstype" ;;
     "-nvP -o SOURCE,UUID,FSTYPE,FSROOT /") cat "$FAKE/findmnt-root" ;;
     "-nvo SOURCE -t vfat --mountpoint $FAKE/esp") cat "$FAKE/esp-source" ;;
+    "-nvP -o SOURCE,FSTYPE,FSROOT --mountpoint /"*) cat "$FAKE/mountpoints$5" 2>/dev/null ;;
+    "--fstab --tab-file "*) exec /usr/bin/findmnt "$@" ;;
     *) exit 1 ;;
 esac

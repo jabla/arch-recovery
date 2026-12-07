@@ -46,7 +46,7 @@ mountpoint() {
         "-t tmpfs -o mode=1777,strictatime,nodev,nosuid tmp $ROOT/tmp")" ]
 }
 
-@test "root_mount_api: the firmware's EFI variables for sbctl, unmounted before /sys" {
+@test "root_mount_api: the firmware's EFI variables, unmounted before /sys" {
     local efivars=$ROOT/sys/firmware/efi/efivars
     # What the fresh /sys shows on a UEFI machine
     mkdir -p "$efivars"

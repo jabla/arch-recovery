@@ -1,5 +1,5 @@
-# The desktop notification of a booted snapshot: roll back to it or
-# stay. Runs in the user's desktop session, started by XDG autostart.
+# The desktop notification of a booted snapshot that offers the rollback to
+# it. Runs in the user's desktop session, started by XDG autostart.
 # shellcheck shell=bash
 
 # The terminals the rollback can run in, in the order tried, each with the
@@ -80,10 +80,10 @@ EOF
 }
 
 # Ask in a notification whether to roll back to the booted snapshot number
-# $1 (empty when unknown). Prints the action chosen: rollback or stay.
+# $1 (empty when unknown). Prints rollback when chosen.
 ask_rollback() {
     notify-send --app-name="$LABEL" --icon=backup --urgency=critical --expire-time=0 \
-        --action=rollback='Roll back to this snapshot' --action=stay=Stay \
+        --action=rollback='Roll back to this snapshot' \
         "Snapshot ${1:+#$1 }is running" \
         'Changes to the system last until the next boot. Roll back to keep this snapshot as the installed system.'
 }

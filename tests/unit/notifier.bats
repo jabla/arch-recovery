@@ -191,21 +191,9 @@ fake_root_commands() {
     echo rollback > "$FAKE/answer"
     PATH=$BIN run run_notifier
     [ "$status" -eq 0 ]
-    called '^notify-send \[--app-name=Arch Linux Recovery\] .*\[--urgency=critical\] \[--expire-time=0\] \[--action=rollback=Roll back to this snapshot\] \[--action=stay=Stay\] \[Snapshot #5 is running\]'
+    called '^notify-send \[--app-name=Arch Linux Recovery\] .*\[--urgency=critical\] \[--expire-time=0\] \[--action=rollback=Roll back to this snapshot\] \[Snapshot #5 is running\]'
     called '^konsole \[-e\] \[bash\] \[-c\]'
     [ "$(cat "$FAKE/script")" = "$(PATH=$BIN rollback_script)" ]
-}
-
-@test "run_notifier: Stay or a closed notification starts nothing" {
-    fake_terminals konsole
-    echo stay > "$FAKE/answer"
-    PATH=$BIN run run_notifier
-    [ "$status" -eq 0 ]
-    : > "$FAKE/answer"
-    PATH=$BIN run run_notifier
-    [ "$status" -eq 0 ]
-    [ "$(grep -c '^notify-send' "$CALLS")" -eq 2 ]
-    run ! called '^konsole'
 }
 
 @test "run_notifier: without a terminal (archinstall's Plasma) a notification names the command" {

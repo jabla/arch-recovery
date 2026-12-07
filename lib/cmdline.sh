@@ -1,9 +1,10 @@
-# Kernel command line of the recovery, carried by its addon on the ESP. The
-# bootstrap reads it. So does the rollback in a booted snapshot, which gets
-# the recovery's root=.
+# Kernel command line of the recovery, built into its image. The bootstrap
+# reads it. So does the rollback in a booted snapshot, which gets the
+# recovery's root=.
 # shellcheck shell=bash
 
-# root=, rootflags= (Btrfs), the LUKS device and the keymap of this system
+# quiet, then root=, rootflags= (Btrfs), the LUKS device and the keymap of
+# this system
 recovery_cmdline() {
     local line luks keymap cmdline
     local -A root
@@ -25,7 +26,7 @@ recovery_cmdline() {
     if keymap=$(env_value "$VCONSOLE_CONF" KEYMAP) && [[ -n $keymap ]]; then
         cmdline+=" vconsole.keymap=$keymap"
     fi
-    printf '%s\n' "$cmdline"
+    printf 'quiet %s\n' "$cmdline"
 }
 
 # cryptdevice= and rd.luks.name= for the LUKS device under the device $1:

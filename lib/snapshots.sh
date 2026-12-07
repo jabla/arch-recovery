@@ -7,8 +7,9 @@ snapshot_dir() {
     printf '%s\n' "$SYSROOT/.snapshots/$1/snapshot"
 }
 
-# The character of the XML reference $1 (amp, #xFC, #252, ...) into the
-# variable named $2. Fails for an unknown or invalid reference.
+# The character of the XML reference $1 as Snapper writes them (amp, lt, gt,
+# #13 for a carriage return, #xFC for each non-ASCII character) into the
+# variable named $2. Fails for any other reference.
 # shellcheck disable=SC2034 # char_ names the caller's variable
 xml_char() {
     local -n char_=$2
@@ -17,17 +18,10 @@ xml_char() {
         amp) char_='&' ;;
         lt) char_='<' ;;
         gt) char_='>' ;;
-        quot) char_='"' ;;
-        apos) char_="'" ;;
+        '#13') char_=$'\r' ;;
         '#x'*)
             code=${1#'#x'}
             [[ $code =~ ^[[:xdigit:]]{1,6}$ ]] || return 1
-            printf -v char_ '%b' "\\U$code"
-            ;;
-        '#'*)
-            code=${1#'#'}
-            [[ $code =~ ^[0-9]{1,7}$ ]] || return 1
-            printf -v code '%x' "$((10#$code))"
             printf -v char_ '%b' "\\U$code"
             ;;
         *) return 1 ;;
@@ -74,27 +68,9 @@ read_snapper_info() {
     done
 }
 
-# The installed system's time zone for TZ: its /etc/localtime, a link
-# resolved inside $SYSROOT. Without the file glibc takes UTC.
-target_tz() {
-    local link
-    if ! link=$(readlink "$SYSROOT/etc/localtime"); then
-        printf '%s\n' "$SYSROOT/etc/localtime"
-    elif [[ $link == /* ]]; then
-        printf '%s\n' "$SYSROOT$link"
-    else
-        printf '%s\n' "$SYSROOT/etc/$link"
-    fi
-}
-
-# Snapper's date $2 (UTC, as info.xml holds it) in the time zone $1, the
-# local time snapper list shows. Other text comes back unchanged.
-local_date() {
-    if [[ $2 =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}\ [0-9]{2}:[0-9]{2}:[0-9]{2}$ ]] &&
-        TZ=$1 date -d "$2 UTC" '+%Y-%m-%d %H:%M' 2>/dev/null; then
-        return 0
-    fi
-    printf '%s\n' "$2"
+# Snapper's date $1 (UTC, as info.xml holds it) to the minute, marked UTC
+snapper_date() {
+    printf '%s\n' "${1:0:16}${1:+ UTC}"
 }
 
 # Kernels of the system tree $1, the newest first, one line each: version
@@ -124,12 +100,11 @@ tree_kernel_list() {
 
 # The snapshot picker's entries: the root's Snapper snapshots that hold a
 # kernel, newest first. One line each, tab-separated: number, the
-# text of the list (number, local date, description), type, description,
+# text of the list (number, date, description), type, description,
 # kernels.
 snapshot_entries() {
-    local tz info num kernels
+    local info num kernels
     local -A snap
-    tz=$(target_tz)
     for info in "$SYSROOT"/.snapshots/*/info.xml; do
         num=${info%/info.xml}
         num=${num##*/}
@@ -139,7 +114,7 @@ snapshot_entries() {
         kernels=$(tree_kernel_list "${info%/info.xml}/snapshot")
         [[ -n $kernels ]] || continue
         printf '%s\t%-6s %s  %s\t%s\t%s\t%s\n' "$num" "#$num" \
-            "$(local_date "$tz" "${snap[date]-}")" "${snap[description]-}" \
+            "$(snapper_date "${snap[date]-}")" "${snap[description]-}" \
             "${snap[type]-}" "${snap[description]-}" "$kernels"
     done | sort -t $'\t' -k1,1nr
 }

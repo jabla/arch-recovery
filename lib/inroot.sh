@@ -1,13 +1,12 @@
 # Programs of an installed system run inside its root directory, as
 # arch-chroot runs them: a snapshot's own mkinitcpio for booting it. For a
-# rollback also its kernels' boot files and its sbctl with its keys.
+# rollback also its kernels' boot files.
 # shellcheck shell=bash
 
 # Mount the API file systems below the system root $1 as arch-chroot does:
 # /proc, /sys (read-only) with the firmware's EFI variables, /dev and an
-# empty /run and /tmp. sbctl reads Secure Boot's state from the EFI
-# variables. As in arch-chroot they may be missing. On failure the ones
-# already mounted are unmounted again.
+# empty /run and /tmp. As in arch-chroot the EFI variables may be missing.
+# On failure the ones already mounted are unmounted again.
 root_mount_api() {
     local root=$1 efivars=$1/sys/firmware/efi/efivars
     if mount -t proc -o nosuid,noexec,nodev proc "$root/proc" &&

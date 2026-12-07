@@ -46,32 +46,11 @@ setup() {
     run ! pick_kernel
 }
 
-@test "pick_kernel: the only kernel in the chroot of a new installation" {
-    echo 7.2.11-arch1-1 > "$FAKE/uname-r"
-    touch "$FAKE/chroot"
-    [ "$(pick_kernel)" = 7.3.6-arch1-1 ]
-}
-
-@test "pick_kernel: in a chroot, a kernel no package owns does not count" {
-    echo 7.2.11-arch1-1 > "$FAKE/uname-r"
-    touch "$FAKE/chroot"
-    mkdir -p "$MODULES_DIR/7.3.5-arch1-1"
-    touch "$MODULES_DIR/7.3.5-arch1-1/vmlinuz"
-    [ "$(pick_kernel)" = 7.3.6-arch1-1 ]
-}
-
-@test "pick_kernel: none of several kernels in a chroot" {
-    echo 7.2.11-arch1-1 > "$FAKE/uname-r"
-    touch "$FAKE/chroot"
-    fake_kernel 6.18.66-1-lts linux-lts
-    run ! pick_kernel
-}
-
-@test "build_image: mkinitcpio with the image's config, kernel and os-release, without post hooks" {
-    build_image 7.3.6-arch1-1 "$FAKE/out.efi"
+@test "build_image: mkinitcpio with the image's config, kernel, command line and os-release, without post hooks" {
+    build_image 7.3.6-arch1-1 "$FAKE/out.efi" "$FAKE/cmdline"
     [ "$(cat "$FAKE/out.efi")" = "image with kernel 7.3.6-arch1-1" ]
     called "^mkinitcpio -c $REPO/initcpio/mkinitcpio.conf --nopost -D $REPO/initcpio (-D /etc/initcpio )?-D /usr/lib/initcpio -k 7.3.6-arch1-1 "
-    called "--kernelimage $MODULES_DIR/7.3.6-arch1-1/vmlinuz --cmdline $REPO/initcpio/cmdline --osrelease $REPO/image/usr/lib/os-release -U $FAKE/out.efi\$"
+    called "--kernelimage $MODULES_DIR/7.3.6-arch1-1/vmlinuz --cmdline $FAKE/cmdline --osrelease $REPO/image/usr/lib/os-release -U $FAKE/out.efi\$"
 }
 
 @test "image_inputs: the owners of the image's files, not of its directories" {
@@ -103,6 +82,12 @@ setup() {
     [ "$(build_reason tree)" = "$ESP/$ESP_IMAGE is missing" ]
     rm "$FAKE/esp-mounted"
     [ -z "$(build_reason tree)" ]
+}
+
+@test "build_reason: the command line changed" {
+    fake_installed
+    sed -i 's/^KEYMAP=.*/KEYMAP=de-latin1/' "$VCONSOLE_CONF"
+    [ "$(build_reason tree)" = "the command line changed" ]
 }
 
 @test "build_reason: an input package, this package or mkinitcpio changed" {

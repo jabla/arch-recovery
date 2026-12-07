@@ -1,1 +1,0 @@
-mkinitcpio: unrecognized option '--nopost'

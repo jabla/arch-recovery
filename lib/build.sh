@@ -3,7 +3,7 @@
 # shellcheck shell=bash
 
 # Create the state directory: a subvolume on Btrfs (tmpfiles.d), so
-# snapshots of the root leave the image out. A snapshot restored without the
+# snapshots of the root leave it out. A snapshot restored without the
 # subvolume has an empty placeholder there (inode 2) that takes no files.
 prepare_state_dir() {
     if [[ -d $STATE_DIR && $(stat -c %i "$STATE_DIR") == 2 &&
@@ -38,37 +38,25 @@ kernel_installed() {
 }
 
 # Kernel version to build with: the running kernel, it has booted this
-# machine. In the chroot of a new installation (pacstrap, arch-chroot) the
-# only installed kernel.
+# machine. Fails when it is no longer installed.
 pick_kernel() {
-    local kver file
-    local -a kernels=()
+    local kver
     kver=$(uname -r)
-    if kernel_installed "$kver"; then
-        printf '%s\n' "$kver"
-        return 0
-    fi
-    in_chroot || return 1
-    for file in "$MODULES_DIR"/*/vmlinuz; do
-        kver=${file%/vmlinuz}
-        kver=${kver##*/}
-        ! kernel_installed "$kver" || kernels+=("$kver")
-    done
-    (( ${#kernels[@]} == 1 )) || return 1
-    printf '%s\n' "${kernels[0]}"
+    kernel_installed "$kver" || return 1
+    printf '%s\n' "$kver"
 }
 
-# Build the image with kernel $1 into the file $2. --nopost: the system's
-# post hooks (sbctl's, the user's) are meant for the system's own images.
-# From /: mkinitcpio's add_symlink resolves relative targets against the
-# working directory.
+# Build the image with kernel $1 into the file $2, with the kernel command
+# line from the file $3. --nopost: the system's post hooks (sbctl's, the
+# user's) are meant for the system's own images. From /: mkinitcpio's
+# add_symlink resolves relative targets against the working directory.
 build_image() {
-    local kver=$1 out=$2
+    local kver=$1 out=$2 cmdline=$3
     local -a dirs=(-D "$PKGLIB/initcpio")
     [[ ! -d /etc/initcpio ]] || dirs+=(-D /etc/initcpio)
     dirs+=(-D /usr/lib/initcpio)
     (cd / && mkinitcpio -c "$PKGLIB/initcpio/mkinitcpio.conf" --nopost "${dirs[@]}" -k "$kver" \
-        --kernelimage "$MODULES_DIR/$kver/vmlinuz" --cmdline "$PKGLIB/initcpio/cmdline" \
+        --kernelimage "$MODULES_DIR/$kver/vmlinuz" --cmdline "$cmdline" \
         --osrelease "$PKGLIB/image/usr/lib/os-release" -U "$out")
 }
 
@@ -85,12 +73,14 @@ image_inputs() {
 # arguments. Prints nothing when it is up to date.
 build_reason() {
     local pkg esp
-    if [[ ! -f $STATE_DIR/$IMAGE_FILE || ! -f $STATE_DIR/inputs ]]; then
+    if [[ ! -f $STATE_DIR/inputs ]]; then
         echo "no image yet"
     elif [[ -f $STATE_DIR/pending ]]; then
         echo "a build is pending"
     elif esp=$(find_esp) && [[ ! -f $esp/$ESP_IMAGE ]]; then
         echo "$esp/$ESP_IMAGE is missing"
+    elif [[ $(recovery_cmdline) != "$(cat "$STATE_DIR/cmdline" 2>/dev/null)" ]]; then
+        echo "the command line changed"
     else
         for pkg; do
             if [[ $pkg == "$PKGNAME" || $pkg == mkinitcpio ]] ||

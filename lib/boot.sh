@@ -15,10 +15,9 @@ snapshot_subvol() {
 
 # The kernel parameters of the system root $1 as its mkinitcpio puts them
 # into a UKI: the first of /etc/kernel/cmdline and /usr/lib/kernel/cmdline,
-# then /etc/cmdline.d/*.conf, without lines starting with #. Without these
-# files mkinitcpio takes the running command line, so this does too. Read
-# inside the root, where its links resolve.
-snapshot_params() {
+# then /etc/cmdline.d/*.conf, without lines starting with #. Fails without
+# these files. Read inside the root, where its links resolve.
+uki_params() {
     local root=$1 f
     local -a files=()
     for f in etc/kernel/cmdline usr/lib/kernel/cmdline; do
@@ -31,12 +30,16 @@ snapshot_params() {
         mapfile -d '' -O "${#files[@]}" files < <(root_run "$root" \
             find etc/cmdline.d -xtype f -name '*.conf' -print0 | LC_ALL=C.UTF-8 sort -zVu)
     fi
-    if (( ${#files[@]} == 0 )); then
-        cat "$PROC_CMDLINE"
-        return
-    fi
+    (( ${#files[@]} > 0 )) || return 1
     root_run "$root" grep -ha -- '^[^#]' "${files[@]}" | tr -s '\n' ' '
     echo
+}
+
+# The kernel parameters of the snapshot mounted at $1, those of its files.
+# Without these files mkinitcpio takes the running command line, so this
+# does too.
+snapshot_params() {
+    uki_params "$1" || cat "$PROC_CMDLINE"
 }
 
 # The command line to boot a snapshot with: the snapshot's parameters
@@ -90,23 +93,6 @@ cmdline_snapshot() {
     printf '%s\t%s\n' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
 }
 
-# The mount options that keep the ESP from changing in a boot of the
-# snapshot mounted at $1, for its util-linux. From 2.41 ro=vfs, which
-# leaves the file system writable, so a rollback from the snapshot can
-# mount it writable elsewhere. Before 2.41 the kernel takes ro=vfs as ro for
-# the file system too, so the ESP stays unmounted. nofail: the booted
-# snapshot does not need the ESP.
-esp_options() {
-    local version
-    version=$(root_run "$1" mount --version 2>/dev/null)
-    if [[ $version =~ libmount\ ([0-9]+)\.([0-9]+) ]] &&
-        (( BASH_REMATCH[1] > 2 || (BASH_REMATCH[1] == 2 && BASH_REMATCH[2] >= 41) )); then
-        echo ro=vfs,nofail
-    else
-        echo noauto
-    fi
-}
-
 # The fstab on stdin with the mount options $1 added to the ESP's (vfat at
 # /boot, /efi or /boot/efi)
 overlay_fstab() {
@@ -131,18 +117,20 @@ EOF
 }
 
 # Write the files of the overlay over the snapshot at $1 into the directory
-# $2: its fstab with the ESP read-only or unmounted, systemd-remount-fs
+# $2: its fstab with the ESP read-only, systemd-remount-fs
 # masked (the root is an overlay, not the Btrfs of the fstab), the random
 # seed update masked (it writes to the ESP), the recovery's rollback with its
 # lib files and the notifier with its autostart entry, beside the snapshot's
 # own package.
 overlay_upper() {
-    local root=$1 upper=$2 opts
+    local root=$1 upper=$2
     mkdir -p "$upper/etc/systemd/system" "$upper/etc/xdg/autostart" "$upper$OVERLAY_LIB/lib" ||
         return 1
+    # ro=vfs leaves the file system writable, so a rollback from the snapshot
+    # can mount it writable elsewhere. nofail: the booted snapshot does not
+    # need the ESP.
     if root_run "$root" test -e etc/fstab; then
-        opts=$(esp_options "$root")
-        root_run "$root" cat etc/fstab | overlay_fstab "$opts" > "$upper/etc/fstab" || return 1
+        root_run "$root" cat etc/fstab | overlay_fstab ro=vfs,nofail > "$upper/etc/fstab" || return 1
     fi
     ln -s /dev/null "$upper/etc/systemd/system/systemd-remount-fs.service" &&
         ln -s /dev/null "$upper/etc/systemd/system/systemd-boot-random-seed.service" &&
@@ -154,23 +142,18 @@ overlay_upper() {
 # Build the initramfs for the kernel version $2 of the snapshot mounted at
 # $1 with the API file systems: its own mkinitcpio and configuration plus
 # our overlay hook, into $1/run/arch-recovery/initramfs.img. The hook
-# takes the overlay's files from its own directory. --nopost where the
-# snapshot's mkinitcpio has it (version 40 and later): the snapshot's post
-# hooks are for its own images. An error in the system's configuration
-# fails mkinitcpio but leaves an image, as for the system's own builds, so
-# the image counts when it has the hook. Prints mkinitcpio's output.
+# takes the overlay's files from its own directory. --nopost: the
+# snapshot's post hooks are for its own images. An error in the system's
+# configuration fails mkinitcpio but leaves an image, as for the system's
+# own builds, so the image counts when it has the hook. Prints mkinitcpio's
+# output.
 build_initramfs() {
-    local root=$1 kver=$2 hook=arch-recovery-overlay dir=/run/arch-recovery help
-    local -a opts=()
+    local root=$1 kver=$2 hook=arch-recovery-overlay dir=/run/arch-recovery
+    local -a opts=(--nopost -k "$kver" -g "$dir/initramfs.img" -A "$hook" -D "$dir/initcpio")
     mkdir -p "$root$dir/initcpio/install" "$root$dir/initcpio/hooks" &&
         cp "$PKGLIB/initcpio/install/$hook" "$root$dir/initcpio/install/" &&
         cp "$PKGLIB/initcpio/hooks/$hook" "$root$dir/initcpio/hooks/" &&
         overlay_upper "$root" "$root$dir/initcpio/arch-recovery/overlay" || return 1
-    help=$(root_run "$root" mkinitcpio --help 2>/dev/null)
-    if [[ $help == *--nopost* ]]; then
-        opts+=(--nopost)
-    fi
-    opts+=(-k "$kver" -g "$dir/initramfs.img" -A "$hook" -D "$dir/initcpio")
     if root_run "$root" test -d etc/initcpio; then
         opts+=(-D /etc/initcpio)
     fi
@@ -197,6 +180,17 @@ build_errors() {
     fi
 }
 
+# The version of mkinitcpio in the system tree $1, from its pacman database.
+# Fails when that lists no mkinitcpio.
+mkinitcpio_version() {
+    local dir
+    for dir in "$1"/var/lib/pacman/local/mkinitcpio-[0-9]*/; do
+        [[ -d $dir ]] || return 1
+        dir=${dir%/}
+        printf '%s\n' "${dir##*/mkinitcpio-}"
+    done
+}
+
 # Unmount the snapshot mounted at $1 with its API file systems and remove
 # the mount point. Prints the errors.
 unmount_snapshot() {
@@ -206,11 +200,19 @@ unmount_snapshot() {
 # Boot the root's Snapper snapshot number $1 with its kernel version $2: its
 # own command line and, over the read-only snapshot, an overlay in RAM.
 # Returns only when that failed. The recovery is still as before then.
+# The overlay hook needs mkinitcpio 42 or newer: its busybox init mounts the
+# root at /sysroot.
 boot_snapshot() {
-    local num=$1 kver=$2 subvol root params cmdline out
+    local num=$1 kver=$2 subvol version root params cmdline out
     if ! subvol=$(snapshot_subvol "$num"); then
         show_message "Snapshot #$num cannot be booted" \
             "Its subvolume path is not usable in the kernel's rootflags=."
+        return 1
+    fi
+    version=$(mkinitcpio_version "$(snapshot_dir "$num")")
+    if [[ ! $version =~ ^([0-9]+) ]] || (( BASH_REMATCH[1] < 42 )); then
+        show_message "Snapshot #$num cannot be booted" \
+            "Booting it needs mkinitcpio 42 or newer. It has ${version:-none}."
         return 1
     fi
     msg "building an initramfs for snapshot #$num with its own mkinitcpio"

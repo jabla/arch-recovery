@@ -2,7 +2,7 @@
 # and XKBVARIANT of its vconsole.conf for kmscon, with US as the layout that
 # Alt+Shift switches to. Without XKBLAYOUT the layout and variant of its
 # KEYMAP in systemd's table. The console's keymap (the LUKS prompt) comes from
-# vconsole.keymap= of the addon.
+# vconsole.keymap= of the image's command line.
 # shellcheck shell=bash
 
 # The system's XKB layout and variant in the vconsole.conf $1, as the line

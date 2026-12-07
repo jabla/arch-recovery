@@ -1,0 +1,6 @@
+/ inode 256 directory
+/home inode 256 directory
+/.snapshots inode 256 directory
+/var/log inode 256 directory
+/var/cache/pacman/pkg inode 256 directory
+/var/lib/arch-recovery inode 256 directory

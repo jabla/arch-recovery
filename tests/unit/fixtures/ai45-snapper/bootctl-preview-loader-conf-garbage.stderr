@@ -1,0 +1,2 @@
+/boot/loader/loader.conf:3: Field 'default' without value, ignoring line.
+/boot/loader/loader.conf:4: Unknown line 'ÿþ', ignoring.

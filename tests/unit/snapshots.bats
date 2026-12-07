@@ -29,8 +29,12 @@ numbers() {
     [ "$output" = 'A & B &#x41; C' ]
 }
 
-@test "xml_text: decimal and named references decoded, unknown ones and a bare & kept" {
-    [ "$(xml_text '&#252; &quot;&apos; &bogus; a & b &amp c')" = "ü \"' &bogus; a & b &amp c" ]
+@test "xml_text: Snapper's reference of a carriage return becomes a space" {
+    [ "$(xml_text 'line one&#13;line two &#x26;#13;')" = 'line one line two &#13;' ]
+}
+
+@test "xml_text: references Snapper does not write and a bare & kept" {
+    [ "$(xml_text '&#252; &quot; &bogus; a & b &amp c')" = '&#252; &quot; &bogus; a & b &amp c' ]
 }
 
 @test "xml_text: control characters become spaces" {
@@ -57,26 +61,9 @@ numbers() {
     [ "$status" -eq 1 ]
 }
 
-@test "target_tz: the installed system's /etc/localtime, links resolved inside it" {
-    [ "$(target_tz)" = "$SYSROOT/usr/share/zoneinfo/Test/Zone" ]
-    ln -sfn ../usr/share/zoneinfo/Test/Zone "$SYSROOT/etc/localtime"
-    [ "$(target_tz)" = "$SYSROOT/etc/../usr/share/zoneinfo/Test/Zone" ]
-    rm "$SYSROOT/etc/localtime"
-    [ "$(target_tz)" = "$SYSROOT/etc/localtime" ]
-}
-
-@test "local_date: Snapper's UTC date in the local time of the installed system" {
-    local tz=$SYSROOT/usr/share/zoneinfo/Test/Zone
-    [ "$(local_date "$tz" '2026-12-01 21:59:13')" = '2026-12-01 22:59' ]
-    [ "$(local_date "$tz" '2026-07-01 10:00:00')" = '2026-07-01 12:00' ]
-    # No /etc/localtime: UTC
-    [ "$(local_date "$SYSROOT/etc/missing" '2026-12-01 21:59:13')" = '2026-12-01 21:59' ]
-}
-
-@test "local_date: other text stays as it is, no date stays empty" {
-    local tz=$SYSROOT/usr/share/zoneinfo/Test/Zone
-    [ "$(local_date "$tz" yesterday)" = yesterday ]
-    [ -z "$(local_date "$tz" '')" ]
+@test "snapper_date: to the minute, marked UTC, nothing without a date" {
+    [ "$(snapper_date '2026-12-01 21:59:13')" = '2026-12-01 21:59 UTC' ]
+    [ -z "$(snapper_date '')" ]
 }
 
 @test "tree_kernels: version and pkgbase of each kernel, the newest first" {
@@ -116,15 +103,15 @@ numbers() {
     [ -z "$output" ]
 }
 
-@test "snapshot_entries: newest first with number, local date and description" {
+@test "snapshot_entries: newest first with number, date and description" {
     run snapshot_entries
     [ "$status" -eq 0 ]
     [ "$(numbers)" = '5 4 3 2 1 ' ]
-    [ "${lines[0]}" = "$(printf '%s\t%s\t%s\t%s\t%s' 5 '#5     2026-12-01 22:59  linux openssl openssl-3' \
+    [ "${lines[0]}" = "$(printf '%s\t%s\t%s\t%s\t%s' 5 '#5     2026-12-01 21:59 UTC  linux openssl openssl-3' \
         post 'linux openssl openssl-3' 'linux 7.3.6-arch1-2')" ]
-    [ "${lines[3]}" = "$(printf '%s\t%s\t%s\t%s\t%s' 2 '#2     2026-12-01 22:58  before tweaks: Grüße & <test>' \
+    [ "${lines[3]}" = "$(printf '%s\t%s\t%s\t%s\t%s' 2 '#2     2026-12-01 21:58 UTC  before tweaks: Grüße & <test>' \
         single 'before tweaks: Grüße & <test>' 'linux 7.3.6-arch1-1')" ]
-    [ "${lines[4]}" = "$(printf '%s\t%s\t%s\t%s\t%s' 1 '#1     2026-11-30 09:16  mpdecimal openssl-3 python snap-pac' \
+    [ "${lines[4]}" = "$(printf '%s\t%s\t%s\t%s\t%s' 1 '#1     2026-11-30 08:16 UTC  mpdecimal openssl-3 python snap-pac' \
         single 'mpdecimal openssl-3 python snap-pac' 'linux 7.3.6-arch1-1')" ]
 }
 

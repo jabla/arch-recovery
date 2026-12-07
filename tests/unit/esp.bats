@@ -46,23 +46,29 @@ setup() {
     [ "$(stat -c %Y "$ESP/EFI/Linux/x.efi")" = "$(date -d 2020-01-01 +%s)" ]
 }
 
-@test "esp_remove: the image, a leftover temporary file and all addons" {
+@test "esp_remove: the image, a leftover temporary file and the addon of an older version, other addons stay" {
     mkdir -p "$ESP/$ESP_IMAGE.extra.d" "$ESP/EFI/Linux"
-    touch "$ESP/$ESP_IMAGE" "$ESP/$ESP_IMAGE.new" "$ESP/$ESP_ADDON" \
+    touch "$ESP/$ESP_IMAGE" "$ESP/$ESP_IMAGE.new" "$ESP/$ESP_IMAGE.extra.d/root.addon.efi" \
         "$ESP/$ESP_IMAGE.extra.d/console.addon.efi" "$ESP/EFI/Linux/arch-linux.efi"
     esp_remove "$ESP"
     [ ! -e "$ESP/$ESP_IMAGE" ]
     [ ! -e "$ESP/$ESP_IMAGE.new" ]
-    [ ! -e "$ESP/$ESP_IMAGE.extra.d" ]
+    [ ! -e "$ESP/$ESP_IMAGE.extra.d/root.addon.efi" ]
+    [ -e "$ESP/$ESP_IMAGE.extra.d/console.addon.efi" ]
     [ -e "$ESP/EFI/Linux/arch-linux.efi" ]
+    # The directory goes when the addon was its last file
+    rm "$ESP/$ESP_IMAGE.extra.d/console.addon.efi"
+    touch "$ESP/$ESP_IMAGE" "$ESP/$ESP_IMAGE.extra.d/root.addon.efi"
+    esp_remove "$ESP"
+    [ ! -e "$ESP/$ESP_IMAGE.extra.d" ]
+    # Fails when the image stays
+    mkdir "$ESP/$ESP_IMAGE"
+    run ! esp_remove "$ESP"
 }
 
-@test "loader_partuuid: the ESP that systemd-boot started from, in lower case" {
-    local var=$SYS_EFI/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f
-    run ! loader_partuuid
-    mkdir -p "$SYS_EFI/efivars"
-    cp "$FIXTURES/ai45-snapper/efivar-LoaderDevicePartUUID.bin" "$var"
-    [ "$(loader_partuuid)" = a329698d-7f43-42b6-b6cd-86cfaf5b1f50 ]
-    printf '\6\0\0\0x\0' > "$var"
-    run ! loader_partuuid
+@test "oneshot_pending: while a one-shot boot waits for the next boot" {
+    run ! oneshot_pending
+    fake_oneshot arch-recovery.efi
+    oneshot_pending
+    [ "$(loader_var LoaderEntryOneShot)" = arch-recovery.efi ]
 }

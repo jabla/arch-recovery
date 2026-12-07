@@ -54,14 +54,8 @@ fake_commands() {
     run ! called '^(mount -t overlay|cp|rm)'
 }
 
-@test "run_latehook: the root of mkinitcpio's busybox init, /sysroot from version 42, else /new_root" {
-    local dir=$BATS_TEST_TMPDIR
-    overlay_root() { echo "overlay_root $*" >> "$CALLS"; }
-    overlay_busybox_root "$dir/sysroot" "$dir/new_root"
-    command mkdir "$dir/sysroot"
-    overlay_busybox_root "$dir/sysroot" "$dir/new_root"
-    [ "$(cat "$CALLS")" = "$(printf 'overlay_root %s\n' "$dir/new_root" "$dir/sysroot")" ]
-    overlay_busybox_root() { echo "overlay_busybox_root $*" > "$CALLS"; }
+@test "run_latehook: the root that mkinitcpio's busybox init mounted at /sysroot" {
+    overlay_root() { echo "overlay_root $*" > "$CALLS"; }
     run_latehook
-    [ "$(cat "$CALLS")" = 'overlay_busybox_root /sysroot /new_root' ]
+    [ "$(cat "$CALLS")" = 'overlay_root /sysroot' ]
 }
