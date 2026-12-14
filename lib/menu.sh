@@ -35,7 +35,7 @@ show_message() {
 menu_entries() {
     printf '%s\t%s\t%s\n' \
         boot '1. Boot a snapshot' \
-        'Try a snapshot. Changes to / are gone at the next boot; /home is the current one. From there you can roll back to it.' \
+        'Try a snapshot. Changes to / are gone at the next boot. /home stays the current one. From there you can roll back to it.' \
         rollback '2. Roll back to a snapshot' \
         'Restore the system from a snapshot, when you know which one works or booting it fails.' \
         chroot '3. Chroot into the system' \

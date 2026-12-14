@@ -11,6 +11,7 @@ setup() {
     mkdir -p "$BIN"
     ln -s "$(command -v cat)" "$BIN/cat"
     fake_notify_send
+    fake_gdbus
     # The Wayland session of archinstall's KDE Plasma profile
     WAYLAND_DISPLAY=$(env_value "$FIXTURES/ai45-plasma/session-environ-plasmashell.txt" WAYLAND_DISPLAY)
     DISPLAY=$(env_value "$FIXTURES/ai45-plasma/session-environ-plasmashell.txt" DISPLAY)
@@ -35,6 +36,27 @@ done
 cat "$FAKE/answer" 2>/dev/null
 EOF
     chmod 755 "$BIN/notify-send"
+}
+
+# gdbus of GLib 2.90.2: logs its arguments, rejects an option its recorded
+# help of wait lacks, exits with $FAKE/gdbus-status (default 0: the name has
+# an owner)
+fake_gdbus() {
+    cat > "$BIN/gdbus" <<'EOF'
+#!/bin/bash
+PATH=/usr/bin
+printf 'gdbus' >> "$CALLS"
+printf ' [%s]' "$@" >> "$CALLS"
+printf '\n' >> "$CALLS"
+for arg; do
+    if [[ $arg == --* ]] && ! grep -q -- " ${arg%%=*}[=, ]" "$FIXTURES/ai45-gnome/gdbus-wait-help.txt"; then
+        echo "Unknown option $arg" >&2
+        exit 1
+    fi
+done
+exit "$(cat "$FAKE/gdbus-status" 2>/dev/null || echo 0)"
+EOF
+    chmod 755 "$BIN/gdbus"
 }
 
 # Installed terminals: each logs its arguments and keeps the script it runs
@@ -137,7 +159,7 @@ fake_root_commands() {
     script=$(PATH=$BIN rollback_script)
     PATH=$BIN run "$BASH" -c "$script" <<< ''
     [ "$status" -eq 0 ]
-    called '^run0 --background= /usr/local/lib/arch-recovery/rollback$'
+    called '^run0 --background= --unit=arch-recovery-rollback /usr/local/lib/arch-recovery/rollback$'
     [[ $output == *'Rolling back needs root: run0 asks for a password.'* ]]
     [[ $output == *'Press Enter to finish.'* ]]
     # No promise to close the window: gnome-console keeps it
@@ -208,6 +230,25 @@ fake_root_commands() {
     [ "$status" -eq 0 ]
     [ "$(grep -c '^notify-send' "$CALLS")" -eq 2 ]
     called '^notify-send .*\[No terminal found for the rollback\] \[Switch to a text console with Ctrl\+Alt\+F3, log in and run: run0 /usr/local/lib/arch-recovery/rollback\]$'
+}
+
+@test "run_notifier: notify-send once the session's notification server owns its name" {
+    fake_terminals konsole
+    echo rollback > "$FAKE/answer"
+    PATH=$BIN run run_notifier
+    [ "$status" -eq 0 ]
+    [ "$(sed -n 1p "$CALLS")" = 'gdbus [wait] [--session] [--timeout] [60] [--activate] [org.freedesktop.Notifications]' ]
+    [[ $(sed -n 2p "$CALLS") == 'notify-send '* ]]
+    called '^konsole \[-e\] \[bash\] \[-c\]'
+}
+
+@test "run_notifier: without a notification server no notification, a line for the journal" {
+    echo 1 > "$FAKE/gdbus-status"
+    fake_terminals konsole
+    PATH=$BIN run run_notifier
+    [ "$status" -eq 0 ]
+    [ "$output" = 'arch-recovery: no notification server in this session after 60 s' ]
+    run ! called '^notify-send '
 }
 
 @test "run_notifier: no snapshot number when the command line names none" {

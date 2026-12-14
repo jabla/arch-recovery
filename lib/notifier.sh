@@ -70,7 +70,8 @@ root_command() {
 rollback_script() {
     local root opts=''
     root=$(root_command)
-    [[ $root != run0 ]] || opts=' --background='
+    # The unit's name is what run0's password dialog shows
+    [[ $root != run0 ]] || opts=' --background= --unit=arch-recovery-rollback'
     cat <<EOF
 echo 'Rolling back needs root: ${root%% *} asks for a password.'
 $root$opts $(printf '%q' "$OVERLAY_LIB/rollback")
@@ -79,10 +80,22 @@ read -r _
 EOF
 }
 
+# How long the notifier waits for the session's notification server, in
+# seconds
+NOTIFY_WAIT=60
+
+# Wait at most $1 seconds until the session's notification server owns its
+# bus name. GNOME starts the autostart entries before its server. D-Bus starts
+# a server that it can activate (Xfce's). gdbus is part of GLib, a dependency
+# of libnotify.
+wait_notification_server() {
+    gdbus wait --session --timeout "$1" --activate org.freedesktop.Notifications
+}
+
 # Ask in a notification whether to roll back to the booted snapshot number
 # $1 (empty when unknown). Prints rollback when chosen.
 ask_rollback() {
-    notify-send --app-name="$LABEL" --icon=backup --urgency=critical --expire-time=0 \
+    notify-send --app-name="$LABEL" --icon=document-revert --urgency=critical --expire-time=0 \
         --action=rollback='Roll back to this snapshot' \
         "Snapshot ${1:+#$1 }is running" \
         'Changes to the system last until the next boot. Roll back to keep this snapshot as the installed system.'
@@ -91,7 +104,7 @@ ask_rollback() {
 # The notification for a session without a terminal (archinstall's
 # KDE Plasma profile has none)
 notify_no_terminal() {
-    notify-send --app-name="$LABEL" --icon=backup --urgency=critical --expire-time=0 \
+    notify-send --app-name="$LABEL" --icon=document-revert --urgency=critical --expire-time=0 \
         'No terminal found for the rollback' \
         "Switch to a text console with Ctrl+Alt+F3, log in and run: $(root_command) $OVERLAY_LIB/rollback"
 }
@@ -112,11 +125,15 @@ run_in_terminal() {
     fi
 }
 
-# Offer the rollback. When chosen, run it in a terminal. Without libnotify
-# (optional) nothing happens.
+# Offer the rollback once the session's notification server is there. When
+# chosen, run it in a terminal. Without libnotify (optional) nothing happens.
 run_notifier() {
     local num answer line
     command -v notify-send >/dev/null || return 0
+    if ! wait_notification_server "$NOTIFY_WAIT"; then
+        err "no notification server in this session after $NOTIFY_WAIT s"
+        return 0
+    fi
     num=$(cmdline_snapshot "$(< "$PROC_CMDLINE")") || num=''
     num=${num#*$'\t'}
     answer=$(ask_rollback "$num") && [[ $answer == rollback ]] || return 0

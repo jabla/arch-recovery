@@ -541,12 +541,12 @@ rollback_undo() {
     fi
     if (( step >= 3 )) && { ! move_nested "$RB_ROOT" "$old" || ! mv -T -- "$top/$RB_ROOT" "$top/$new"; }; then
         err "undoing the rollback failed: $RB_ROOT is the copy of snapshot #$RB_NUM, the previous" \
-            "root is $old; nested subvolumes may be in either"
+            "root is $old. Nested subvolumes may be in either."
         return 1
     fi
     if (( step >= 2 )) && ! mv -T -- "$top/$old" "$top/$RB_ROOT"; then
-        err "undoing the rollback failed: the previous root is $old, there is no $RB_ROOT;" \
-            "rename it back from a live system"
+        err "undoing the rollback failed: the previous root is $old, there is no $RB_ROOT." \
+            "Rename it back from a live system."
         return 1
     fi
     if ! btrfs -q subvolume delete "$top/$new"; then

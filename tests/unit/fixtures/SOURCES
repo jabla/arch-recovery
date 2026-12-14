@@ -3,8 +3,8 @@ with the command given here.
 
 ai45-*: VMs installed by archinstall 4.5 with its defaults and Snapper.
 ai45-snappac-used adds snap-pac and some updates. ai45-luks encrypts the root.
-ai45-plasma has the KDE Plasma profile. ai45-type1 has boot loader entries
-instead of unified kernel images.
+ai45-plasma has the KDE Plasma profile, ai45-gnome the GNOME profile.
+ai45-type1 has boot loader entries instead of unified kernel images.
 
 ai45-snapper/ and ai45-luks/
   efibootmgr-v.txt         efibootmgr -v
@@ -67,6 +67,9 @@ ai45-plasma/ (Wayland session)
   session-environ-plasmashell.txt   environment of plasmashell
   terminals.txt                     command -v of 16 terminals, none installed
   notify-send-help.txt              notify-send --help (libnotify 0.8.9)
+
+ai45-gnome/ (Wayland session of archinstall's GNOME profile)
+  gdbus-wait-help.txt               gdbus wait --help-all 2>&1 (GLib 2.90.2)
 
 container/ (archlinux container)
   lsinitcpio.txt               lsinitcpio of an image built there
