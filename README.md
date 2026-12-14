@@ -1,5 +1,7 @@
 # arch-recovery
 
+![Arch Linux Recovery](docs/images/banner.png)
+
 arch-recovery adds a recovery entry to the boot menu: a self-contained image on the ESP that boots a Btrfs snapshot, rolls back to it or chroots into the system, also when the system itself no longer boots.
 
 ## Requirements
@@ -47,6 +49,8 @@ pacman keeps the recovery up to date. After a kernel update, the new kernel goes
 - `sudo arch-recovery remove` removes the recovery from the ESP and NVRAM. The package stays.
 
 ## Usage
+
+Each step in pictures: [screenshots](docs/screenshots.md).
 
 ### Start the recovery
 

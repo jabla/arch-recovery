@@ -1384,6 +1384,8 @@ fake_preset() {
     # shellcheck disable=SC2329 # called by the library
     notify-send() { :; }
     # shellcheck disable=SC2329 # called by the library
+    wait_notification_server() { :; }
+    # shellcheck disable=SC2329 # called by the library
     ask_rollback() { printf '%s\n' "$1" > "$FAKE/notified"; }
     while IFS='|' read -r cmdline num; do
         printf '%s\n' "$cmdline" > "$PROC_CMDLINE"

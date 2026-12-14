@@ -48,7 +48,7 @@ fake_reboot() {
 @test "menu: booting a snapshot keeps no change to / but /home is the current one" {
     local description
     description=$(menu_entries | sed -n 's/^boot\t[^\t]*\t//p')
-    [[ $description == *'Changes to / are gone at the next boot; /home is the current one.'* ]]
+    [[ $description == *'Changes to / are gone at the next boot. /home stays the current one.'* ]]
     [[ $description != *'without changing the installed system'* ]]
 }
 

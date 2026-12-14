@@ -1,0 +1,14 @@
+Usage:
+  gdbus wait [OPTION…] [OPTION…] BUS-NAME
+
+Wait for a bus name to appear.
+
+Connection Endpoint Options:
+  -y, --system              Connect to the system bus
+  -e, --session             Connect to the session bus
+  --address=ADDRESS         Connect to given D-Bus address
+
+Application Options:
+  -a, --activate=[NAME]     Service to activate before waiting for the other one (well-known name)
+  -t, --timeout=SECS        Timeout to wait for before exiting with an error (seconds); 0 for no timeout (default)
+
