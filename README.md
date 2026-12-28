@@ -8,7 +8,7 @@ arch-recovery adds a recovery entry to the boot menu: a self-contained image on 
 
 Arch Linux as archinstall installs it with its defaults plus Snapper:
 
-- UEFI and mkinitcpio
+- UEFI and mkinitcpio 42 or newer, also in the snapshots
 - systemd-boot 260 or newer on the ESP: `sudo bootctl update` updates it
 - the ESP at `/boot`, mounted by its line in `/etc/fstab`, with about 120 MB free for the recovery and its updates
 - no XBOOTLDR partition
@@ -78,14 +78,13 @@ A rollback keeps the previous `/` as the read-only snapshot "before rollback to 
 ## Limits
 
 - With `default @saved` in `/boot/loader/loader.conf`, booting the recovery makes it the default entry. archinstall writes no `default` line.
-- Snapshots with mkinitcpio older than 42 do not boot from the recovery.
 - With boot loader entries instead of unified kernel images, a snapshot started from the recovery boots with the recovery's kernel parameters. `sudo arch-recovery check` names the missing ones.
 - A received read-only subvolume (`btrfs receive`) nested in `/` stops a rollback, which is then undone. Keep received backups outside `@`.
 - Other Linux installations on the same ESP: a rollback removes only the kernel files that this system's mkinitcpio presets name. One with arch-recovery replaces this system's recovery.
 - The recovery never resumes a hibernated system. The chroot and a rollback write to the disk even when a hibernated system waits to resume.
 - The menu's keyboard layout is US for a `KEYMAP` that systemd's `kbd-model-map` does not convert, such as `pl`. `localectl --no-convert set-x11-keymap pl` sets it.
 - An encrypted root unlocks with its LUKS password only. FIDO2 and TPM2 are not supported yet.
-- Secure Boot: sbctl signs the recovery only when it is built while Secure Boot is on with sbctl's keys enrolled. After turning Secure Boot on, run `sudo arch-recovery rebuild` once, else the firmware refuses the unsigned recovery until its next build.
+- Secure Boot: sbctl signs the recovery when it is built. If you create or rotate sbctl's keys after `arch-recovery setup`, run `sudo arch-recovery rebuild` once, else the firmware refuses the recovery until its next build.
 - A rollback to a snapshot from before the sbctl setup needs Secure Boot off. Keep it off until sbctl is set up again in the restored system.
 
 ## License

@@ -474,9 +474,7 @@ fzf() {
 }
 
 @test "rollback_target: with Secure Boot on, a snapshot without sbctl keys stops it" {
-    local var=$SYS_EFI/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c
-    mkdir -p "$SYS_EFI/efivars"
-    printf '\6\0\0\0\1' > "$var"
+    fake_secure_boot 1
     rollback_begin /dev/vda2
     run rollback_target @ 4
     [ "$status" -eq 1 ]
@@ -485,7 +483,7 @@ fzf() {
     mkdir -p "$FAKE/top/@/.snapshots/4/snapshot/var/lib/sbctl/keys"
     rollback_target @ 4
     # Secure Boot off
-    printf '\6\0\0\0\0' > "$var"
+    fake_secure_boot 0
     rollback_target @ 5
 }
 

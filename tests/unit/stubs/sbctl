@@ -1,8 +1,17 @@
 #!/bin/bash
-# sbctl status --json from $FAKE/sbctl-status. sign appends a marker.
+# sbctl status --json from $FAKE/sbctl-status, it fails without the file.
+# sign appends a marker. It fails and leaves a broken file when
+# $FAKE/sbctl-sign-fails exists.
 echo "sbctl $*" >> "$CALLS"
 case $1 in
     status) cat "$FAKE/sbctl-status" ;;
-    sign) echo signed >> "$2" ;;
+    sign)
+        if [[ -e $FAKE/sbctl-sign-fails ]]; then
+            echo broken > "$2"
+            exit 1
+        fi
+        echo signed >> "$2"
+        echo "Signed $2"
+        ;;
     *) exit 1 ;;
 esac

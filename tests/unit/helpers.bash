@@ -134,6 +134,17 @@ fake_set_up() {
     touch "$STATE_DIR/set-up"
 }
 
+# sbctl has its keys
+fake_sbctl_keys() {
+    echo '{"installed":true}' > "$FAKE/sbctl-status"
+}
+
+# The firmware's Secure Boot on ($1 is 1) or off (0)
+fake_secure_boot() {
+    mkdir -p "$SYS_EFI/efivars"
+    printf '\6\0\0\0%b' "\\$1" > "$SYS_EFI/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+}
+
 # Kernel $1 installed by the package $2 (default linux)
 fake_kernel() {
     mkdir -p "$MODULES_DIR/$1"

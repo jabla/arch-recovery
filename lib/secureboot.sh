@@ -10,24 +10,21 @@ secure_boot_on() {
     [[ ${value//[[:space:]]/} == 1 ]]
 }
 
-# True when the output of "sbctl status --json" ($1) says that sbctl has
-# its keys, Secure Boot is on and the firmware is out of setup mode
-sbctl_status_wants_signing() {
-    local s='[[:space:]]*'
-    [[ $1 =~ \"installed\"$s:${s}true ]] &&
-        [[ $1 =~ \"secure_boot\"$s:${s}true ]] &&
-        [[ $1 =~ \"setup_mode\"$s:${s}false ]]
-}
-
-# True when sbctl wants the recovery signed
-signing_wanted() {
-    local status
-    status=$(sbctl status --json 2>/dev/null) || return 1
-    sbctl_status_wants_signing "$status"
-}
-
-# Sign the file $1 when Secure Boot needs it
+# Sign the image $1 when sbctl has its keys, also before Secure Boot is on.
+# sbctl writes in place, a copy keeps $1 whole when it fails. That is an
+# error only with Secure Boot on, also when "sbctl status" fails.
 sign_if_wanted() {
-    signing_wanted || return 0
-    sbctl sign "$1" >/dev/null
+    local installed
+    command -v sbctl >/dev/null || return 0
+    installed=$(sbctl status --json | jq .installed)
+    [[ $installed != false ]] || return 0
+    # The output of sbctl stays visible: it may ask for a Yubikey
+    if [[ $installed == true ]] && cp -- "$1" "$1.signed" && sbctl sign "$1.signed" &&
+        mv -f -- "$1.signed" "$1"; then
+        return 0
+    fi
+    rm -f -- "$1.signed"
+    ! secure_boot_on || return 1
+    err "warning: sbctl did not sign the recovery: run sudo arch-recovery rebuild before" \
+        "turning Secure Boot on"
 }
