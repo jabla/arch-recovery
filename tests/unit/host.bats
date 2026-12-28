@@ -33,14 +33,37 @@ fake_files() {
     [ -z "$(find "$STATE_DIR" -name '.work.*')" ]
 }
 
-@test "rebuild: signs the image before it reaches the ESP (Secure Boot on)" {
-    echo '{"installed":true,"setup_mode":false,"secure_boot":true}' > "$FAKE/sbctl-status"
+@test "rebuild: signs the image before it reaches the ESP (sbctl has keys)" {
+    fake_sbctl_keys
     run rebuild
     [ "$status" -eq 0 ]
     [ "$(tail -n1 "$ESP/$ESP_IMAGE")" = signed ]
     # signed in the work directory, the ESP gets a signed copy
-    called "^sbctl sign $STATE_DIR/\.work\.[^/]+/$IMAGE_FILE\$"
+    called "^sbctl sign $STATE_DIR/\.work\.[^/]+/$IMAGE_FILE\.signed\$"
     run ! called "^sbctl sign $ESP/"
+}
+
+@test "rebuild: a failed signature with Secure Boot off installs the unsigned image" {
+    fake_installed
+    fake_sbctl_keys
+    touch "$FAKE/sbctl-sign-fails"
+    run rebuild
+    [ "$status" -eq 0 ]
+    [[ $output == *"warning: sbctl did not sign the recovery"* ]]
+    [ "$(cat "$ESP/$ESP_IMAGE")" = "image with kernel 7.3.6-arch1-1" ]
+    [ ! -e "$STATE_DIR/pending" ]
+}
+
+@test "rebuild: a failed signature with Secure Boot on keeps the current image and stays pending" {
+    fake_installed
+    fake_sbctl_keys
+    fake_secure_boot 1
+    touch "$FAKE/sbctl-sign-fails"
+    run rebuild
+    [ "$status" -eq 1 ]
+    [[ $output == *"installing the recovery on the ESP at $ESP failed"* ]]
+    [ "$(cat "$ESP/$ESP_IMAGE")" = "old image" ]
+    [ -f "$STATE_DIR/pending" ]
 }
 
 @test "rebuild: the command line in the image, the addon of an older version goes" {
