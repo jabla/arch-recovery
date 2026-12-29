@@ -478,7 +478,7 @@ fzf() {
     rollback_begin /dev/vda2
     run rollback_target @ 4
     [ "$status" -eq 1 ]
-    [ "$output" = "arch-recovery: Secure Boot is on but snapshot #4 has no sbctl keys to sign its boot files: turn Secure Boot off in the firmware's setup before the rollback" ]
+    [ "$output" = "arch-recovery: Secure Boot is on but snapshot #4 has no sbctl keys to sign its boot files: turn Secure Boot off in the firmware's setup before the rollback. Keep it off until sbctl is set up in the restored system." ]
     # The snapshot's mkinitcpio signs with its keys
     mkdir -p "$FAKE/top/@/.snapshots/4/snapshot/var/lib/sbctl/keys"
     rollback_target @ 4

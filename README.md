@@ -6,31 +6,14 @@ arch-recovery adds a recovery entry to the boot menu: a self-contained image on 
 
 ## Requirements
 
-Arch Linux as archinstall installs it with its defaults plus Snapper:
+archinstall meets them with its default Btrfs layout and "Btrfs snapshots" set to Snapper.
 
-- UEFI and mkinitcpio 42 or newer, also in the snapshots
-- systemd-boot 260 or newer on the ESP: `sudo bootctl update` updates it
-- the ESP at `/boot`, mounted by its line in `/etc/fstab`, with about 120 MB free for the recovery and its updates
-- no XBOOTLDR partition
-- `/` on a Btrfs subvolume below the top level, such as `@`
-- `/home` on its own subvolume or file system, such as `@home`
-- Snapper with the `root` config and its snapshots in `/.snapshots`, where archinstall and `snapper create-config` put them. A separately mounted `@snapshots` is not supported.
-- the recovery does not become systemd-boot's default entry
+- UEFI with systemd-boot 260 or newer
+- the ESP at `/boot` with about 120 MB free
+- `/` in a Btrfs subvolume such as `@`, `/home` outside of it. [Convert a system without subvolumes](docs/btrfs-layout.md#move-the-system-into-subvolumes)
+- Snapper with its `root` config. [Move a separately mounted `@snapshots`](docs/btrfs-layout.md#move-snapshots-into-the-root-subvolume) into `@` first.
 
-Recommended:
-
-- [snap-pac](https://archlinux.org/packages/extra/any/snap-pac/) for a snapshot before and after every pacman transaction
-- `snapper-cleanup.timer` enabled, so that Snapper deletes old snapshots
-- `/var/log` on its own subvolume, such as `@log`, so that a rollback keeps the current logs
-- `/var/cache/pacman/pkg` on its own subvolume, such as `@pkg`, so that snapshots leave the package cache out
-
-In archinstall, keep the defaults and set "Btrfs snapshots" to Snapper. To add Snapper later:
-
-```bash
-sudo pacman -S snapper
-sudo snapper -c root create-config /
-sudo systemctl enable --now snapper-timeline.timer snapper-cleanup.timer
-```
+[snap-pac](https://archlinux.org/packages/extra/any/snap-pac/) is recommended. It takes a snapshot before and after every pacman transaction.
 
 ## Install
 
@@ -43,9 +26,12 @@ sudo arch-recovery setup
 
 Installing the package changes nothing on the ESP or in NVRAM. `setup` checks the requirements and names the fix for each one that is not met. It installs the recovery only when all are met. When the kernel has been updated since the last boot, reboot before `setup`.
 
-pacman keeps the recovery up to date. After a kernel update, the new kernel goes into the recovery after a reboot, at the next package install or update or with `sudo arch-recovery rebuild`.
+## Maintenance
 
-- `sudo arch-recovery check` runs the same checks and shows the state of the recovery without changing anything.
+The recovery is updated automatically with your system.
+
+- `sudo arch-recovery rebuild` rebuilds it by hand. Run it after creating or rotating sbctl's keys for Secure Boot.
+- `sudo arch-recovery check` runs the same checks as `setup` and shows the state of the recovery without changing anything.
 - `sudo arch-recovery remove` removes the recovery from the ESP and NVRAM. The package stays.
 
 ## Usage
@@ -77,15 +63,9 @@ A rollback keeps the previous `/` as the read-only snapshot "before rollback to 
 
 ## Limits
 
-- With `default @saved` in `/boot/loader/loader.conf`, booting the recovery makes it the default entry. archinstall writes no `default` line.
-- With boot loader entries instead of unified kernel images, a snapshot started from the recovery boots with the recovery's kernel parameters. `sudo arch-recovery check` names the missing ones.
-- A received read-only subvolume (`btrfs receive`) nested in `/` stops a rollback, which is then undone. Keep received backups outside `@`.
-- Other Linux installations on the same ESP: a rollback removes only the kernel files that this system's mkinitcpio presets name. One with arch-recovery replaces this system's recovery.
-- The recovery never resumes a hibernated system. The chroot and a rollback write to the disk even when a hibernated system waits to resume.
-- The menu's keyboard layout is US for a `KEYMAP` that systemd's `kbd-model-map` does not convert, such as `pl`. `localectl --no-convert set-x11-keymap pl` sets it.
 - An encrypted root unlocks with its LUKS password only. FIDO2 and TPM2 are not supported yet.
-- Secure Boot: sbctl signs the recovery when it is built. If you create or rotate sbctl's keys after `arch-recovery setup`, run `sudo arch-recovery rebuild` once, else the firmware refuses the recovery until its next build.
-- A rollback to a snapshot from before the sbctl setup needs Secure Boot off. Keep it off until sbctl is set up again in the restored system.
+- With `default @saved` in `/boot/loader/loader.conf`, booting the recovery makes it the default entry.
+- Only one installation per ESP can have a recovery. A second one replaces it.
 
 ## License
 

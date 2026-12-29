@@ -4,6 +4,5 @@ echo "lsblk $*" >> "$CALLS"
 case "$*" in
     "-nsP -o NAME,TYPE,FSTYPE,UUID "*) cat "$FAKE/lsblk-stack" ;;
     "-ndP -o PKNAME,PARTN,PARTUUID $(cat "$FAKE/esp-source")") cat "$FAKE/lsblk-esp" ;;
-    "-nro NAME,PARTTYPE -- /dev/vda") cat "$FAKE/parttypes" ;;
     *) exit 1 ;;
 esac

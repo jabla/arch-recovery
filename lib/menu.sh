@@ -115,6 +115,28 @@ menu_once() {
     esac
 }
 
+# True when a hibernated system waits to resume: systemd sets this EFI
+# variable when it hibernates and deletes it before it resumes
+hibernated() {
+    [[ -e $SYS_EFI/efivars/HibernateLocation-8cf2644b-4b0b-428f-9387-6d876050dc67 ]]
+}
+
+# The warning before the menu when a hibernated system waits to resume: its
+# memory holds the state of its mounted file systems. Esc shows it again.
+warn_hibernated() {
+    local choice
+    hibernated || return 0
+    while :; do
+        choice=$(choose_message 'A hibernated system waits to resume' \
+            'A rollback, the chroot and a booted snapshot can damage its file systems. Reboot and start that system first.' \
+            'Reboot' 'Continue to the menu')
+        case $choice in
+            Reboot) menu_reboot ;;
+            'Continue to the menu') return 0 ;;
+        esac
+    done
+}
+
 # The menu until the reboot, for kmscon's keyboard layouts $1. When it ends,
 # kmscon and the recovery's service end too. The service's failure action
 # could replace the reboot job then. Ctrl+C and Ctrl+\ stop only the
@@ -122,6 +144,7 @@ menu_once() {
 run_menu() {
     trap : INT QUIT
     trap '' TSTP
+    warn_hibernated
     while :; do
         menu_once "${1-}" || :
     done
