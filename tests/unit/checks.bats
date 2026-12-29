@@ -24,25 +24,22 @@ preview() {
     [ "$output" = "arch-recovery: failed: not booted with UEFI" ]
 }
 
-@test "check_esp: the ESP at its place, no XBOOTLDR partition on its disk" {
+@test "check_esp: the ESP at its place on a partition" {
     run check_esp
     [ "$output" = "arch-recovery: ok: the ESP is mounted at $ESP" ]
-    echo "vda3 $XBOOTLDR_TYPE" >> "$FAKE/parttypes"
+    : > "$FAKE/lsblk-esp"
     run ! check_esp
-    [ "$output" = "arch-recovery: failed: the disk /dev/vda has an XBOOTLDR partition: arch-recovery needs the ESP at $ESP and no XBOOTLDR partition, see $README_REQUIREMENTS" ]
-    rm "$FAKE/parttypes"
-    run ! check_esp
-    [ "${lines[-1]}" = "arch-recovery: failed: the partitions of the ESP's disk cannot be read" ]
+    [ "$output" = "arch-recovery: failed: the partition of the ESP cannot be read" ]
 }
 
 @test "check_esp: no ESP mounted, an ESP somewhere else" {
     # shellcheck disable=SC2034 # read by the library
     ESP_MOUNT=/boot
     run ! check_esp
-    [ "$output" = "arch-recovery: failed: the ESP is mounted at $ESP: arch-recovery needs the ESP at /boot and no XBOOTLDR partition, see $README_REQUIREMENTS" ]
+    [ "$output" = "arch-recovery: failed: the ESP is mounted at $ESP: arch-recovery needs the ESP at /boot, see $README_REQUIREMENTS" ]
     rm "$FAKE/esp-mounted"
     run ! check_esp
-    [ "$output" = "arch-recovery: failed: no ESP is mounted: arch-recovery needs the ESP at /boot and no XBOOTLDR partition, see $README_REQUIREMENTS" ]
+    [ "$output" = "arch-recovery: failed: no ESP is mounted: arch-recovery needs the ESP at /boot, see $README_REQUIREMENTS" ]
 }
 
 @test "check_esp: /etc/fstab without a vfat line for /boot fails" {
@@ -125,7 +122,7 @@ preview() {
     local need='arch-recovery needs the subvolume that snapper -c root create-config / makes'
     cp "$FIXTURES/ai45-snapper/findmnt-snapshots-own-mount-P.txt" "$FAKE/mountpoints/.snapshots"
     run ! check_snapper
-    [ "$output" = "arch-recovery: failed: /.snapshots is its own mount of /@.snapshots, which is not supported: $need" ]
+    [ "$output" = "arch-recovery: failed: /.snapshots is its own mount of /@.snapshots: arch-recovery needs it in the root subvolume, see $README_REQUIREMENTS" ]
     rm "$FAKE/mountpoints/.snapshots"
     echo '/.snapshots inode 257 directory' >> "$FAKE/stat-inodes"
     run ! check_snapper

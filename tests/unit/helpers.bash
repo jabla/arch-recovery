@@ -63,7 +63,6 @@ fake_system() {
     echo '{"installed":false,"guid":"","setup_mode":false,"secure_boot":false,"vendors":[]}' \
         > "$FAKE/sbctl-status"
     fake_sdboot 262.2-1-arch
-    cp "$snapper/lsblk-parttypes.txt" "$FAKE/parttypes"
     mkdir -p "$FAKE/mountpoints"
     cp "$snapper/stat-inodes.txt" "$FAKE/stat-inodes"
     cp "$snapper/stat-fstypes.txt" "$FAKE/stat-fstypes"

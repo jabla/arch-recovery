@@ -48,7 +48,8 @@ rollback_target() {
     fi
     if secure_boot_on && [[ ! -d $entry/snapshot/var/lib/sbctl/keys ]]; then
         err "Secure Boot is on but snapshot #$2 has no sbctl keys to sign its boot files:" \
-            "turn Secure Boot off in the firmware's setup before the rollback"
+            "turn Secure Boot off in the firmware's setup before the rollback. Keep it off until" \
+            "sbctl is set up in the restored system."
         return 1
     fi
 }

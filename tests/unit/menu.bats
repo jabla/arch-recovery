@@ -34,6 +34,25 @@ fake_reboot() {
     sleep() { echo "sleep $*" >> "$CALLS"; }
 }
 
+# menu_once, logged with the traps it sees. It fails, the third one ends
+# the menu.
+fake_menu_once() {
+    menu_once() {
+        echo once >> "$CALLS"
+        trap -p INT QUIT TSTP > "$FAKE/traps"
+        if (( $(grep -c once "$CALLS") == 3 )); then
+            exit 7
+        fi
+        return 1
+    }
+}
+
+# A hibernated system waits to resume
+fake_hibernated() {
+    mkdir -p "$SYS_EFI/efivars"
+    touch "$SYS_EFI/efivars/HibernateLocation-8cf2644b-4b0b-428f-9387-6d876050dc67"
+}
+
 @test "menu: boot a snapshot, roll back, chroot, reboot, numbered, each described" {
     local description
     run menu_entries
@@ -72,20 +91,48 @@ fake_reboot() {
 }
 
 @test "run_menu: goes on after a failed action, keyboard signals do not end it" {
-    menu_once() {
-        echo once >> "$CALLS"
-        trap -p INT QUIT TSTP > "$FAKE/traps"
-        if (( $(grep -c once "$CALLS") == 3 )); then
-            exit 7
-        fi
-        return 1
-    }
+    fake_menu_once
     run run_menu
     [ "$status" -eq 7 ]
     [ "$(grep -c once "$CALLS")" -eq 3 ]
     grep -q "trap -- ':' SIGINT" "$FAKE/traps"
     grep -q "trap -- ':' SIGQUIT" "$FAKE/traps"
     grep -q "trap -- '' SIGTSTP" "$FAKE/traps"
+}
+
+@test "warn_hibernated: nothing to show unless a hibernated system waits to resume" {
+    warn_hibernated
+    run ! called '^fzf'
+}
+
+@test "warn_hibernated: goes to the menu only when chosen, Esc shows the warning again" {
+    fake_hibernated
+    answer_fzf ESC '^Continue'
+    run warn_hibernated
+    [ "$status" -eq 0 ]
+    [ "$(grep -c '^fzf .*--header=A hibernated system waits to resume' "$CALLS")" -eq 2 ]
+    [ "$(tail -n 2 "$FAKE/fzf-input")" = "$(printf '%s\n' 'Reboot' 'Continue to the menu')" ]
+}
+
+@test "warn_hibernated: Reboot reboots, a failed one shows the warning again" {
+    fake_hibernated
+    fake_reboot
+    touch "$FAKE/reboot-fails"
+    answer_fzf '^Reboot' '^Back' '^Continue'
+    run warn_hibernated
+    [ "$status" -eq 0 ]
+    called '^systemctl reboot$'
+    [ "$(grep -c '^fzf .*--header=A hibernated system waits to resume' "$CALLS")" -eq 2 ]
+}
+
+@test "run_menu: the warning about a hibernated system comes once, before the menu" {
+    fake_hibernated
+    fake_menu_once
+    answer_fzf '^Continue'
+    run run_menu
+    [ "$status" -eq 7 ]
+    [ "$(grep -cv '^fzf-text' "$CALLS")" -eq 4 ]
+    head -n 1 "$CALLS" | grep -q '^fzf .*--header=A hibernated system waits to resume'
 }
 
 @test "menu_boot: a snapshot, then one of its kernels, then boot_snapshot" {

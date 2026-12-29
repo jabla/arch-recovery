@@ -34,7 +34,8 @@ requirements, checks and limits.
 *rebuild*
 	On a system set up: check the requirements, then build the recovery and
 	install it on the ESP with its firmware boot entry. The current image
-	stays until the new one is on the ESP.
+	stays until the new one is on the ESP. Run it once after creating or
+	rotating sbctl's keys.
 
 *remove*
 	Remove the recovery: its files on the ESP, its firmware boot entry and
@@ -70,7 +71,9 @@ _/etc/vconsole.conf_
 	*KEYMAP* is the console keymap of the recovery, also for the LUKS
 	password. *XKBLAYOUT* and *XKBVARIANT* are the keyboard layout of its
 	menu, read at each start. Without *XKBLAYOUT* the menu takes the layout
-	that *localectl*(1) derives from *KEYMAP*.
+	that *localectl*(1) derives from *KEYMAP*. For a keymap without one, such
+	as _pl_, the menu's layout is US. *localectl --no-convert set-x11-keymap pl*
+	sets it.
 
 _/usr/share/libalpm/hooks/95-arch-recovery.hook_
 	Runs *hook-update*. _60-arch-recovery-remove.hook_ there runs *hook-remove*.
@@ -83,6 +86,11 @@ _/usr/local/lib/arch-recovery/rollback_ in a booted snapshot
 *arch-recovery* exits 0 on success and 1 when a check failed or an error
 occurred. Without a command or with an unknown one, it shows the usage and
 exits 2.
+
+# NOTES
+
+A received read-only subvolume (*btrfs receive*) nested in _/_ stops a rollback,
+which is then undone. Keep received backups outside the root subvolume.
 
 # SEE ALSO
 

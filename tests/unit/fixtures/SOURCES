@@ -27,7 +27,6 @@ ai45-snapper/
   stat-inodes.txt                           stat -c '%n inode %i %F' / /home /.snapshots
                                             /var/log /var/cache/pacman/pkg /var/lib/arch-recovery
   stat-fstypes.txt                          stat -f -c '%n %T' / /home /.snapshots /var/log
-  lsblk-parttypes.txt                       lsblk -nro NAME,PARTTYPE /dev/vda (the ESP's disk)
   snapper-list-configs.json                 snapper --no-dbus --jsonout list-configs
   bootctl-preview*.json                     bootctl --esp-path=/boot list --json=short
                                             --no-pager (systemd 262.2) with the recovery

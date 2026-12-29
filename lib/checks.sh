@@ -3,15 +3,13 @@
 # or a warning.
 # shellcheck shell=bash
 
-# The requirements in the README, named by the checks of the ESP, / and /home
+# The requirements in the README, named by the checks of the ESP, /, /home and
+# /.snapshots
 README_REQUIREMENTS=https://github.com/jabla/arch-recovery#requirements
 # systemd-boot before 260 ignores "preferred" in loader.conf and the EFI
 # variable LoaderEntryPreferred, which bootctl counts when it lists the
 # default entry
 SDBOOT_MIN=260
-# The partition type of XBOOTLDR, which systemd mounts at /boot in place of
-# the ESP
-XBOOTLDR_TYPE=bc13c2ff-59e6-4262-a352-b275fd6f7172
 
 # The lines of the results. With CHECKS_QUIET set only failures and
 # warnings.
@@ -50,22 +48,18 @@ check_boot() {
     fi
 }
 
-# The ESP is a vfat partition mounted at /boot with a line in /etc/fstab.
-# Its disk has no XBOOTLDR partition.
+# The ESP is a vfat partition mounted at /boot with a line in /etc/fstab
 check_esp() {
-    local esp disk types
+    local esp
     # shellcheck disable=SC2034 # filled by fstab_esp
     local -A fs
-    local need="arch-recovery needs the ESP at $ESP_MOUNT and no XBOOTLDR partition, see $README_REQUIREMENTS"
+    local need="arch-recovery needs the ESP at $ESP_MOUNT, see $README_REQUIREMENTS"
     if ! esp=$(find_esp); then
         check_failed "no ESP is mounted: $need"
     elif [[ $esp != "$ESP_MOUNT" ]]; then
         check_failed "the ESP is mounted at $esp: $need"
-    elif ! read -r disk _ < <(esp_partition "$esp") ||
-        ! types=$(lsblk -nro NAME,PARTTYPE -- "/dev/$disk"); then
-        check_failed "the partitions of the ESP's disk cannot be read"
-    elif grep -qiwF -- "$XBOOTLDR_TYPE" <<< "$types"; then
-        check_failed "the disk /dev/$disk has an XBOOTLDR partition: $need"
+    elif ! esp_partition "$esp" >/dev/null; then
+        check_failed "the partition of the ESP cannot be read"
     elif ! fstab_esp "$FSTAB" fs; then
         check_failed "$FSTAB mounts no ESP (vfat) at $ESP_MOUNT: a rollback mounts the ESP with this line," \
             "see $README_REQUIREMENTS"
@@ -147,7 +141,8 @@ check_snapper() {
         check_failed "Snapper has no config root for /: $create"
     elif line=$(findmnt -nvP -o SOURCE,FSTYPE,FSROOT --mountpoint /.snapshots); then
         read_pairs "$line" mnt
-        check_failed "/.snapshots is its own mount of ${mnt[FSROOT]-}, which is not supported: $need"
+        check_failed "/.snapshots is its own mount of ${mnt[FSROOT]-}: arch-recovery needs it in the" \
+            "root subvolume, see $README_REQUIREMENTS"
     elif ! is_subvolume /.snapshots; then
         check_failed "/.snapshots is not a Btrfs subvolume: $need"
     else
